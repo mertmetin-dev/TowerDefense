@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { Assets, Animator, add, toon, basic } from './models.js';
 import { Effects } from './fx.js';
 import { GOD_BUILDERS } from './gods.js';
+import { UNIT_LOOKS, HERO_MODELS, heroModel } from './heroes.js';
+import { FIGURE_BUILDERS } from './figures.js';
 
 // Item gems (see buildItemGems).
 const ITEM_GEM = new THREE.OctahedronGeometry(0.11);
@@ -20,25 +22,6 @@ const BANDS = [
   { name: 'egyptian', until: Infinity, ground: 0xedcc82, path: [0xd9c69b, 0xc8b388], altar: 0xd9a94a },
 ];
 
-// KayKit bodies and weapons per unit. Tier 3 gods are hand-built (gods.js).
-const UNIT_LOOKS = {
-  odysseus: { body: 'Ranger', left: 'bow', attack: 'Ranged_Bow_Release' },
-  orpheus: { body: 'Mage', right: 'staff', attack: 'Ranged_Magic_Shoot' },
-  herakles: { body: 'Barbarian', right: 'axe_2handed', attack: 'Melee_2H_Attack_Chop' },
-  beowulf: { body: 'Barbarian', right: 'sword_2handed', attack: 'Melee_2H_Attack_Chop' },
-  valkyrie: { body: 'Knight', right: 'sword_1handed', left: 'shield_badge', attack: 'Melee_1H_Attack_Chop' },
-  loki: { body: 'Rogue_Hooded', right: 'dagger', attack: 'Melee_1H_Attack_Stab', tintMatch: /Cape|Body|Head/ },
-  medjay: { body: 'Rogue', right: 'sword_1handed', attack: 'Throw' },
-  isis: { body: 'Mage', right: 'wand', attack: 'Ranged_Magic_Shoot' },
-  set: { body: 'Rogue_Hooded', right: 'axe_1handed', attack: 'Melee_1H_Attack_Chop', tintMatch: /Cape|Body|Head/ },
-  // New units use a body no other unit of their pantheon has, so they read apart at a glance.
-  achilles: { body: 'Knight', right: 'sword_2handed', attack: 'Melee_2H_Attack_Chop' },
-  freyja: { body: 'Mage', right: 'wand', attack: 'Ranged_Magic_Shoot' },
-  sekhmet: { body: 'Barbarian', right: 'axe_1handed', left: 'axe_1handed', attack: 'Melee_1H_Attack_Chop' },
-  artemis: { body: 'Rogue_Hooded', left: 'bow', attack: 'Ranged_Bow_Release', tintMatch: /Cape|Body|Head/ },
-  odin: { body: 'Ranger', right: 'staff', attack: 'Ranged_Magic_Shoot' },
-  ra: { body: 'Knight', right: 'staff', left: 'shield_badge', attack: 'Ranged_Magic_Shoot' },
-};
 const ENEMY_LOOKS = {
   normal: { bodies: ['Skeleton_Minion', 'Skeleton_Mage'], walk: 'Skeletons_Walking', scale: 0.62, pace: 1.1 },
   fast: { bodies: ['Skeleton_Rogue'], walk: 'Running_A', scale: 0.58, pace: 2.4 },
@@ -47,9 +30,8 @@ const ENEMY_LOOKS = {
   boss: { bodies: ['Skeleton_Warrior'], walk: 'Skeletons_Walking', scale: 1.15, pace: 1.1, tint: 0xff5c8a },
 };
 const MODEL_NAMES = [
-  'Ranger', 'Mage', 'Barbarian', 'Knight', 'Rogue', 'Rogue_Hooded',
+  ...HERO_MODELS,
   'Skeleton_Minion', 'Skeleton_Mage', 'Skeleton_Rogue', 'Skeleton_Warrior',
-  'staff', 'axe_2handed', 'sword_2handed', 'sword_1handed', 'shield_badge', 'dagger', 'wand', 'axe_1handed',
   'pillar-obelisk', 'broken-stone-column-c91287', 'glowing-rune-stone-5a5558',
 ];
 const HERO_SCALE = 0.85;
@@ -588,14 +570,9 @@ export class Renderer3D {
       return { kind: 'god', body: parts.body, weapon: parts.weapon, muzzleLocal: parts.muzzle, holder };
     }
     if (look && this.assets.ready) {
-      const model = this.assets.instance(`unit:${def.id}`, look.body, {
-        outline: 0.05,
-        tint: { color: pantheon, amount: 0.8, match: look.tintMatch || /Cape|Body|Hat|Helmet|Quiver/ },
-      });
+      const { model } = heroModel(this.assets, def, pantheon);
       model.scale.multiplyScalar(HERO_SCALE * starScale);
       parent.add(model);
-      this.attachWeapon(model, 'handslotr', look.right);
-      this.attachWeapon(model, 'handslotl', look.left);
       const animator = new Animator(model, this.assets);
       animator.loop('Idle_A', 0);
       return { kind: 'hero', model, animator, look };
@@ -605,7 +582,7 @@ export class Renderer3D {
     return { kind: 'token' };
   }
 
-  // Head-and-shoulders pictures of every unit for the UI, rendered once from the same models.
+  // Head-and-shoulders pictures of every unit for the UI, rendered once from the hand-built figures (figures.js).
   // Uses a small second renderer so the main canvas is never disturbed.
   makePortraits() {
     const size = 160;
@@ -618,20 +595,16 @@ export class Renderer3D {
     sun.position.set(2, 4, 5);
     scene.add(sun);
     const camera = new THREE.PerspectiveCamera(28, 1, 0.05, 50);
-    const box = new THREE.Box3();
     const center = new THREE.Vector3();
     for (const def of this.game.data.units) {
       const holder = new THREE.Group();
       scene.add(holder);
-      const body = this.buildUnitBody(def, 1, holder);
-      if (body.animator) body.animator.mixer.update(0.4);
-      holder.updateMatrixWorld(true);
-      box.setFromObject(holder);
-      const height = box.max.y - box.min.y;
-      // Frame the upper ~60% of the figure, slightly from above and to the side.
-      const top = box.max.y + height * 0.02;
-      const bottom = box.max.y - height * 0.62;
-      center.set((box.min.x + box.max.x) / 2, (top + bottom) / 2, (box.min.z + box.max.z) / 2);
+      FIGURE_BUILDERS[def.id](holder);
+      // Frame the head and shoulders: every figure is built to the same proportions (head centre at 1.64),
+      // so tall spears, crowns and sun discs don't shrink the face.
+      const top = 2.55;
+      const bottom = 0.98;
+      center.set(0, (top + bottom) / 2, 0);
       const dist = ((top - bottom) / 2 / Math.tan(THREE.MathUtils.degToRad(14))) * 1.05;
       camera.position.set(center.x + dist * 0.28, center.y + dist * 0.22, center.z + dist * 0.93);
       camera.lookAt(center);
@@ -642,21 +615,6 @@ export class Renderer3D {
     renderer.dispose();
     renderer.forceContextLoss();
     if (this.onPortraits) this.onPortraits(this.portraits);
-  }
-
-  attachWeapon(model, boneName, weapon) {
-    if (!weapon) return;
-    const bone = model.getObjectByName(boneName);
-    if (!bone) return;
-    let mesh;
-    if (weapon === 'bow') {
-      mesh = new THREE.Group();
-      add(mesh, new THREE.TorusGeometry(0.42, 0.035, 6, 18, Math.PI), 0x7a5636, { r: [0, Math.PI / 2, Math.PI / 2], ol: 0.25 });
-      add(mesh, cyl(0.008, 0.008, 0.84, 4), 0xeeeeee, { ol: 0 });
-    } else {
-      mesh = this.assets.instance(`weapon:${weapon}`, weapon, { outline: 0.02 });
-    }
-    bone.add(mesh);
   }
 
   disposeUnitView(view) {

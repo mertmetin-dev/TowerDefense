@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <base href="../">
+  <title>Pantheon TD: character lineup</title>
+  <!-- Dev page: every unit's portrait (as the UI shows it) and its 3D figure. Serve Prototype/ and open /test/lineup.html. -->
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/build/three.module.min.js" } }
+  </script>
+  <style>
+    body { margin: 0; background: #1d1a26; color: #eee; font: 13px system-ui, sans-serif; }
+    #icons { display: grid; grid-template-columns: repeat(6, 150px); gap: 10px; padding: 12px; }
+    figure { margin: 0; text-align: center; }
+    figure img { width: 128px; height: 128px; border-radius: 10px; background: #2c2838; border: 3px solid var(--tier); }
+    figure .small { width: 48px; height: 48px; border-width: 2px; border-radius: 6px; }
+    #stage { width: 1500px; height: 760px; display: block; }
+    #board { position: absolute; left: -9999px; width: 10px; height: 10px; }
+  </style>
+</head>
+<body>
+  <div id="icons"></div>
+  <canvas id="stage"></canvas>
+  <canvas id="board"></canvas>
+  <script type="module">
+    import * as THREE from 'three';
+    import { Game } from './src/game.js';
+    import { Renderer3D } from './src/render3d.js';
+    import { FIGURE_BUILDERS } from './src/figures.js';
+
+    const FILES = ['config', 'map', 'units', 'traits', 'enemies', 'waves', 'blessings', 'meta', 'powers', 'items'];
+    const data = Object.fromEntries(await Promise.all(FILES.map(async (n) => [n, await (await fetch(`data/${n}.json`)).json()])));
+    const params = new URLSearchParams(location.search);
+    const game = new Game(data);
+    const renderer = new Renderer3D(game, document.getElementById('board'));
+    const TIER = ['#9aa0a8', '#4fbf6a', '#4f8ef7', '#b05cf0', '#f0b030'];
+    const order = ['greek', 'norse', 'egyptian'];
+    const units = [...data.units].sort((a, b) => order.indexOf(a.pantheon) - order.indexOf(b.pantheon) || a.tier - b.tier);
+
+    renderer.onPortraits = (portraits) => {
+      const box = document.getElementById('icons');
+      for (const def of units) {
+        const fig = document.createElement('figure');
+        fig.style.setProperty('--tier', TIER[def.tier - 1]);
+        fig.innerHTML = `<img src="${portraits[def.id]}"><br><img class="small" src="${portraits[def.id]}"><figcaption>${def.name} (T${def.tier})</figcaption>`;
+        box.appendChild(fig);
+      }
+      drawLineup();
+      document.body.dataset.ready = '1';
+    };
+
+    // The figures as they stand on the board, one row per pantheon.
+    function drawLineup() {
+      const canvas = document.getElementById('stage');
+      const gl = new THREE.WebGLRenderer({ canvas, antialias: true });
+      gl.setSize(1500, 760, false);
+      gl.setClearColor(0x3a3448);
+      const scene = new THREE.Scene();
+      scene.add(new THREE.AmbientLight(0xffffff, 1.55));
+      const sun = new THREE.DirectionalLight(0xfff2dd, 2.0);
+      sun.position.set(6, 12, 8);
+      scene.add(sun);
+      units.forEach((def, i) => {
+        const holder = new THREE.Group();
+        holder.position.set((i % 6) * 1.6 - 4, 0, Math.floor(i / 6) * 1.7 - 1.7);
+        holder.rotation.y = Number(params.get('yaw') || 0.35);
+        scene.add(holder);
+        // ?figures shows the hand-built figures the portraits come from; otherwise the board models.
+        if (params.has('figures')) {
+          holder.scale.setScalar(0.6);
+          FIGURE_BUILDERS[def.id](holder);
+        } else {
+          const body = renderer.buildUnitBody(def, 1, holder);
+          if (body.animator) body.animator.mixer.update(Number(params.get('t') || 0.4));
+        }
+      });
+      const camera = new THREE.PerspectiveCamera(30, 1500 / 760, 0.1, 100);
+      camera.position.set(0, 7, 11);
+      camera.lookAt(0, 0.4, 0);
+      gl.render(scene, camera);
+    }
+  </script>
+</body>
+</html>

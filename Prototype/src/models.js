@@ -83,8 +83,9 @@ function recolor(material, color, amount) {
 }
 
 // Swaps a loaded model's materials for toon ones and adds outlines.
-// tint: { color, amount, match } recolours the meshes whose name matches.
+// tint: { color, amount, match } (or a list of them, first match wins) recolours the meshes whose name matches.
 export function toonify(root, { outline = 0, tint = null } = {}) {
+  const tints = [].concat(tint || []);
   const meshes = [];
   root.traverse((obj) => {
     if (obj.isMesh && !obj.userData.outline) meshes.push(obj);
@@ -96,15 +97,15 @@ export function toonify(root, { outline = 0, tint = null } = {}) {
       continue;
     }
     const color = old.color ? old.color.clone() : new THREE.Color(0xffffff);
-    const tinted = tint && (!tint.match || tint.match.test(mesh.name));
-    if (tinted && !old.map) color.lerp(new THREE.Color(tint.color), tint.amount);
+    const tinted = tints.find((t) => !t.match || t.match.test(mesh.name));
+    if (tinted && !old.map) color.lerp(new THREE.Color(tinted.color), tinted.amount);
     mesh.material = new THREE.MeshToonMaterial({
       color,
       map: old.map || null,
       vertexColors: Boolean(mesh.geometry.attributes.color),
       gradientMap: ramp,
     });
-    if (tinted && old.map) recolor(mesh.material, tint.color, tint.amount);
+    if (tinted && old.map) recolor(mesh.material, tinted.color, tinted.amount);
     if (!outline) continue;
     const edge = mesh.isSkinnedMesh
       ? new THREE.SkinnedMesh(mesh.geometry, outlineMaterial(outline))
@@ -192,11 +193,19 @@ export class Assets {
 
   // A toonified copy kept per key; instances clone it and share its materials.
   // options.merge joins the skinned parts first (whole-body tint only, since parts can't be told apart after).
+  // options.hide drops the parts whose name matches; options.dress(root) adds extra pieces after toonify.
   template(key, name, options = {}) {
     if (!this.templates.has(key)) {
       const copy = cloneSkinned(this.models.get(name));
+      if (options.hide) {
+        const drop = [];
+        copy.traverse((obj) => obj.isMesh && options.hide.test(obj.name) && drop.push(obj));
+        for (const mesh of drop) mesh.parent.remove(mesh);
+      }
       if (options.merge) mergeSkinnedParts(copy);
-      this.templates.set(key, toonify(copy, options));
+      toonify(copy, options);
+      if (options.dress) options.dress(copy);
+      this.templates.set(key, copy);
     }
     return this.templates.get(key);
   }
