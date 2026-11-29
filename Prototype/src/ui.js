@@ -35,6 +35,7 @@ export class UI {
     this.tipTouch = false; // the tooltip was opened by touch (stays until the next tap)
     this.suppressClickUntil = 0; // a long press shows a tooltip instead of clicking
     this.uiState = loadUiState();
+    this.waveChoiceOpen = false; // the "next wave" options window
     this.tipKey = null; // what the hover tooltip is showing, to bring it back after a rebuild
     this.press = null; // pointer held on a unit; becomes view.drag once it moves
     this.itemPress = null; // pointer held on a stash item; a drag once it moves
@@ -83,6 +84,10 @@ export class UI {
       });
     }
     $('panelToggle').addEventListener('click', () => this.setPanelOpen(!document.body.classList.contains('panel-open')));
+    // A click on the dark backdrop closes the next-wave window (the others need a choice).
+    $('modal').addEventListener('click', (event) => {
+      if (event.target === $('modal') && this.waveChoiceOpen) this.closeWaveChoice();
+    });
     // Touch: a long press shows a tooltip and must not also click; the next tap anywhere closes it.
     window.addEventListener('click', (event) => {
       if (performance.now() < this.suppressClickUntil) {
@@ -129,7 +134,8 @@ export class UI {
   incomeTip() {
     const game = this.game;
     const income = game.incomePreview();
-    const reward = game.effectiveReward(game.chosenEncounter?.reward);
+    const encounter = game.phase === 'wave' ? game.currentEncounter : game.chosenEncounter;
+    const reward = game.effectiveReward(encounter?.reward);
     const row = (label, value, note = '') => `<div class="income-row"><span>${label}${note ? ` <small>${note}</small>` : ''}</span><b>+${value}</b></div>`;
     const next = income.toNext === null
       ? `Interest is at its cap (+${income.cap}). Spending down to ${income.cap * income.per} gold keeps it.`
@@ -143,7 +149,7 @@ export class UI {
         <div class="income-row total"><span>Total</span><b>+${income.total}</b></div>
       </div>
       <p>${next}</p>
-      ${reward ? `<p class="muted">The chosen wave also rewards ${describeReward(reward)}.</p>` : ''}`;
+      ${reward ? `<p class="muted">${game.phase === 'wave' ? 'This' : 'The next'} wave also rewards ${describeReward(reward)}.</p>` : ''}`;
   }
 
   // ---- input ----------------------------------------------------------------
@@ -181,14 +187,7 @@ export class UI {
       if (this.heldItem !== null) this.sellItem(this.heldItem);
       else if (this.view.selected && this.game.sell(this.view.selected)) this.select(null);
     });
-    $('startWave').addEventListener('click', () => {
-      // Phones keep the wave choice in the drawer: the button opens it until a wave is chosen.
-      if (!this.game.chosenEncounter) this.setPanelOpen(true);
-      else if (this.game.startWave()) {
-        this.select(null);
-        this.setPanelOpen(false);
-      }
-    });
+    $('startWave').addEventListener('click', () => this.nextWave());
     // Speed: the button cycles 1x → 2x → 3x → 5x → 10x; keys 1-5 pick one directly.
     $('speed').title = 'Game speed (keys 1-5)';
     $('speed').addEventListener('click', () => this.setSpeed(SPEEDS[(SPEEDS.indexOf(this.speed) + 1) % SPEEDS.length]));
@@ -196,10 +195,44 @@ export class UI {
     if (new URLSearchParams(location.search).has('dev')) this.buildDevPanel();
   }
 
-  // Keyboard shortcuts. Off while a window (Temple, blessing, run over) is open.
+  // Next wave: with a choice of encounters a window offers them and picking one starts the wave;
+  // a wave without a choice (the first, bosses) starts at once.
+  nextWave() {
+    const game = this.game;
+    if (game.phase !== 'prep') return;
+    if (game.encounterOptions.length > 1) {
+      this.waveChoiceOpen = true;
+      this.hideTip();
+      this.dirty = true;
+      return;
+    }
+    this.startWave();
+  }
+
+  startWave(index = null) {
+    const game = this.game;
+    this.waveChoiceOpen = false;
+    this.dirty = true;
+    if (index !== null && !game.chooseEncounter(index)) return;
+    if (game.startWave()) {
+      this.select(null);
+      this.setPanelOpen(false);
+    }
+  }
+
+  // Keyboard shortcuts. Off while a window (Temple, blessing, run over) is open,
+  // except in the next-wave window: number keys pick an option, Esc closes it.
   onKey(event) {
     if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.target.closest?.('input, textarea')) return;
+    if (this.waveChoiceOpen && !$('modal').hidden) {
+      const pick = Number(event.key) - 1;
+      if (event.key === 'Escape') this.closeWaveChoice();
+      else if (this.game.encounterOptions[pick]) this.startWave(pick);
+      else return;
+      event.preventDefault();
+      return;
+    }
     if (!$('modal').hidden) return;
     const game = this.game;
     const index = Number(event.key) - 1;
@@ -219,7 +252,7 @@ export class UI {
         } else this.onPowerButton();
         break;
       case 'w':
-        if (game.startWave()) this.select(null);
+        this.nextWave();
         break;
       case 'd':
         game.reroll();
@@ -730,7 +763,6 @@ export class UI {
     this.renderDamage();
     this.renderBench();
     this.renderShop();
-    this.renderEncounters();
     this.renderActions();
     this.renderModal();
     this.restoreTip();
@@ -935,23 +967,27 @@ export class UI {
     const sellValue = heldItem ? game.itemSellValue(heldItem) : selectedUnit ? game.unitCost(selectedUnit) : null;
     $('sell').innerHTML = `${sellValue !== null ? `Sell (+${sellValue}g)` : 'Sell'} ${key('E')}`;
     $('sell').disabled = sellValue === null || game.phase !== 'prep';
-    $('startWave').innerHTML = game.chosenEncounter ? `Start wave ${game.wave + 1} ${key('W')}` : 'Choose next wave';
-    // Phones: the button opens the drawer that holds the wave choice.
-    $('startWave').disabled = !game.chosenEncounter && !this.compact();
-    $('panelToggle').classList.toggle('attention', game.phase === 'prep' && !game.chosenEncounter);
+    // The boss countdown rides on the button, now that the wave choice lives in its own window.
+    const toBoss = game.wavesToBoss();
+    const boss = toBoss === 1 ? '<small class="boss-note soon">Boss wave</small>' : toBoss !== null ? `<small class="boss-note">Boss in ${toBoss}</small>` : '';
+    $('startWave').innerHTML = `<span>Next wave ${game.wave + 1} ${key('W')}</span>${boss}`;
   }
 
-  renderEncounters() {
+  closeWaveChoice() {
+    this.waveChoiceOpen = false;
+    this.dirty = true;
+  }
+
+  renderWaveChoice(panel) {
     const game = this.game;
-    const container = $('encounters');
-    container.replaceChildren();
     const toBoss = game.wavesToBoss();
-    if (toBoss !== null) {
-      container.append(this.make('div', `boss-countdown${toBoss === 1 ? ' soon' : ''}`, toBoss === 1 ? 'Boss wave' : `Boss in ${toBoss} waves`));
-    }
+    panel.classList.add('wave-choice');
+    panel.append(this.make('h2', '', `Wave ${game.wave + 1}`));
+    panel.append(this.make('p', 'muted', 'Choose what comes next. The wave starts at once.'));
+    if (toBoss !== null && toBoss > 1) panel.append(this.make('div', 'boss-countdown', `Boss in ${toBoss} waves`));
+    const options = this.make('div', 'encounters');
     game.encounterOptions.forEach((encounter, index) => {
       const card = this.make('button', 'encounter');
-      if (game.chosenEncounter === encounter) card.classList.add('selected');
       if (encounter.boss) card.classList.add('boss');
       const counts = new Map();
       for (const group of encounter.groups) {
@@ -961,17 +997,23 @@ export class UI {
       const enemies = [...counts].map(([name, count]) => `${count} ${name}`).join(' · ');
       const threat = '●'.repeat(encounter.threat) + '○'.repeat(3 - encounter.threat);
       const reward = encounter.reward ? `Reward: ${describeReward(game.effectiveReward(encounter.reward))}` : encounter.boss ? 'Boss wave' : 'No reward';
-      card.innerHTML = `<span class="row"><b>${encounter.name}</b><em>${threat}</em></span><small>${enemies}</small><span class="reward">${reward}</span>`;
-      card.addEventListener('click', () => game.chooseEncounter(index));
-      container.append(card);
+      card.innerHTML = `<span class="row"><b>${encounter.name} <kbd>${index + 1}</kbd></b><em title="Threat">${threat}</em></span><small>${enemies}</small><span class="reward">${reward}</span>`;
+      card.addEventListener('click', () => this.startWave(index));
+      options.append(card);
     });
+    panel.append(options);
+    const back = this.make('button', 'subtle', 'Back to the shop');
+    back.addEventListener('click', () => this.closeWaveChoice());
+    panel.append(back);
   }
 
   renderModal() {
     const game = this.game;
     const modal = $('modal');
     const panel = this.make('div', 'panel');
+    if (this.waveChoiceOpen && (this.screen !== 'run' || game.phase !== 'prep')) this.waveChoiceOpen = false;
     if (this.screen === 'temple') this.renderTemple(panel);
+    else if (this.waveChoiceOpen) this.renderWaveChoice(panel);
     else if (game.phase === 'blessing') this.renderBlessings(panel);
     else if (game.phase === 'forge') this.renderForge(panel);
     else if (game.phase === 'over') this.renderRunOver(panel);

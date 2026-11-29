@@ -274,7 +274,7 @@ body[data-phase="wave"] #abilities { display: flex; flex-wrap: wrap; }
 .unlock span.next { color: var(--accent); }
 button.subtle { background: transparent; border-color: transparent; color: var(--muted); font-size: 12px; align-self: center; }
 
-#encounters { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.encounters { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 6px 0; }
 .encounter {
   display: flex;
   flex-direction: column;
@@ -666,7 +666,6 @@ img { -webkit-user-drag: none; }
   #hud .stat b { font-size: 14px; }
   #hud button.small { min-height: 30px; padding: 3px 10px; }
   #panelToggle { display: inline-block; }
-  #panelToggle.attention { border-color: var(--accent); color: var(--accent); animation: glow 0.9s ease-in-out infinite alternate; }
   body.panel-open #panelToggle { background: #3d5bd9; border-color: #5672ec; }
 
   /* Synergy badges with their unit count. */
@@ -800,4 +799,23 @@ img { -webkit-user-drag: none; }
   #prep { flex-direction: row; }
   #shop { flex: 1; min-width: 0; }
   #actions { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 230px; flex: none; gap: 5px; }
+}
+
+/* ---- next-wave window ---------------------------------------------------------- */
+#startWave { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+#startWave .boss-note { font-size: 11px; font-weight: 400; color: #ffd2dc; }
+#startWave .boss-note.soon { font-weight: 700; color: #fff; }
+#modal .panel.wave-choice { width: min(100%, 440px); }
+.wave-choice .boss-countdown { align-self: center; }
+.wave-choice .encounter { padding: 12px 14px; gap: 4px; }
+.wave-choice .encounter b { font-size: 16px; }
+.wave-choice .encounter small { font-size: 12px; }
+.wave-choice .encounter .reward { font-size: 13px; }
+@media (hover: hover) {
+  .wave-choice .encounter:hover { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+  .wave-choice .encounter.boss:hover { border-color: #ff5c8a; box-shadow: 0 0 0 2px #ff5c8a inset; }
+}
+@media (orientation: portrait) and (max-width: 900px), (orientation: landscape) and (max-height: 560px) {
+  #startWave { gap: 0; }
+  #startWave .boss-note { font-size: 10px; }
 }

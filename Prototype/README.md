@@ -14,12 +14,13 @@ Desktop layout: the 3D view fills the window; drag units from the bench (the dec
 between altars, or onto the shop to sell. Items: Hephaestus' Forge opens after every boss; drag an item from the Items panel onto a unit
 (or click it, then the unit). Two components on one unit forge a finished item (`data/items.json`).
 Click an item in a unit's info to take it back; drag a stash item onto the bottom panel (or click it, then E)
-to sell it. The right panel shows each unit's damage, live during a wave and for the last wave between waves. Keys: Q patron power (casts at the mouse when it is over the map), W start wave, D reroll, F buy XP,
+to sell it. The right panel shows each unit's damage, live during a wave and for the last wave between waves. Next wave: when there is a choice of encounters, the Next wave button (W) opens a window with them and picking one (or its number key) starts the wave at once;
+the first wave and boss waves start directly. Keys: Q patron power (casts at the mouse when it is over the map), W next wave, D reroll, F buy XP,
 E sell the selected unit, Esc cancel, 1-5 game speed (1x/2x/3x/5x/10x; the speed button cycles them too). Add `?dev` to the URL for a testing panel
 (gold, level, lives, Devotion, skip waves, jump to the next boss, clear the wave). Add `?2d` to the URL for the flat gray-box view (also used automatically if WebGL fails).
 
 Phones (portrait or landscape, also small tablets): the HUD is compact, synergies are badges with their unit count (tap one for its details),
-the right panel opens as a drawer with the Details button (the Start button opens it too until a wave is chosen), a selected unit's info floats over the map,
+the right panel opens as a drawer with the Details button, a selected unit's info floats over the map,
 and sideways phones see the map from the west so it fills the wide screen. Touch: hold a shop card or item to read it; dragged units and items ride a little
 above the finger. The Synergies and Damage headers collapse their sections (remembered in the browser).
 
