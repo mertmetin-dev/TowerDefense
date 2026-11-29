@@ -28,15 +28,20 @@ const meta = new Meta(data, browserStorage());
 const game = new Game(data);
 const canvas = document.getElementById('board');
 
+// Compact layouts for phones and small tablets; keep these in sync with the @media rules in style.css.
+const PORTRAIT = window.matchMedia('(orientation: portrait) and (max-width: 900px)');
+const LANDSCAPE = window.matchMedia('(orientation: landscape) and (max-height: 560px)');
+const layout = () => (PORTRAIT.matches ? 'portrait' : LANDSCAPE.matches ? 'landscape' : 'desktop');
+
 // Screen edges covered by the HUD, side panels and dock; the 3D camera frames the map inside the rest.
+// In the compact layouts the right panel is a drawer over the map, so it does not count.
 function panelInsets() {
   const rect = (id) => document.getElementById(id).getBoundingClientRect();
-  return {
-    top: rect('hud').bottom,
-    left: rect('left').right,
-    right: window.innerWidth - rect('right').left,
-    bottom: window.innerHeight - rect('dock').top,
-  };
+  const bottom = window.innerHeight - rect('dock').top;
+  const mode = layout();
+  if (mode === 'portrait') return { top: Math.max(rect('hud').bottom, rect('left').bottom), left: 0, right: 0, bottom };
+  if (mode === 'landscape') return { top: rect('hud').bottom, left: rect('left').right, right: 0, bottom };
+  return { top: rect('hud').bottom, left: rect('left').right, right: window.innerWidth - rect('right').left, bottom };
 }
 
 // 3D by default; ?2d (or a browser without WebGL) gets the flat debug view.
@@ -44,12 +49,17 @@ async function createView() {
   if (!new URLSearchParams(location.search).has('2d')) {
     try {
       const { Renderer3D } = await import('./render3d.js');
-      const renderer = new Renderer3D(game, canvas, { insets: panelInsets });
+      // Phones held sideways see the map from the west, so its long side runs across the screen.
+      const renderer = new Renderer3D(game, canvas, { insets: panelInsets, yaw: () => (layout() === 'landscape' ? -Math.PI / 2 : 0) });
       window.renderer3d = renderer; // for tweaking from the console
+      // Panels change size when a section is collapsed or the layout switches: frame the map again.
+      const refit = new ResizeObserver(() => renderer.resize());
+      for (const id of ['hud', 'left', 'dock']) refit.observe(document.getElementById(id));
       const ui = new UI(game, meta, canvas, {
         mapPoint: (event) => renderer.mapPoint(event),
         slotAt: (event) => renderer.slotAt(event),
         portrait: (id) => renderer.portraits[id] || null,
+        layout,
       });
       renderer.onPortraits = () => {
         ui.dirty = true;
@@ -61,7 +71,7 @@ async function createView() {
   }
   document.body.classList.add('flat');
   const { render } = await import('./render.js');
-  const ui = new UI(game, meta, canvas);
+  const ui = new UI(game, meta, canvas, { layout });
   return { ui, draw: () => render(ui.ctx, game, ui.view, ui.scale) };
 }
 

@@ -4,6 +4,17 @@ import { traitBadge, hudIcon, itemBadge } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const SPEEDS = [1, 2, 3, 5, 10];
+const LONG_PRESS_MS = 420; // touch: holding an element this long shows its tooltip
+const TOUCH_LIFT = 28; // touch: a dragged unit or item is held this far above the finger, so it stays visible
+const UI_STATE_KEY = 'pantheon-td-ui-v1'; // collapsed panel sections
+
+function loadUiState() {
+  try {
+    return JSON.parse(window.localStorage.getItem(UI_STATE_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
 
 export class UI {
   // options.mapPoint(event) replaces the 2D pointer mapping (the 3D view passes its own picking).
@@ -19,6 +30,11 @@ export class UI {
     this.mapPoint = options.mapPoint || null;
     this.slotAt = options.slotAt || null;
     this.portrait = options.portrait || (() => null); // unit id -> image URL, once the 3D view has made them
+    this.layout = options.layout || (() => 'desktop'); // 'desktop' | 'portrait' | 'landscape' (phones)
+    this.touch = window.matchMedia('(hover: none)').matches; // no mouse: long-press tooltips, no key hints
+    this.tipTouch = false; // the tooltip was opened by touch (stays until the next tap)
+    this.suppressClickUntil = 0; // a long press shows a tooltip instead of clicking
+    this.uiState = loadUiState();
     this.tipKey = null; // what the hover tooltip is showing, to bring it back after a rebuild
     this.press = null; // pointer held on a unit; becomes view.drag once it moves
     this.itemPress = null; // pointer held on a stash item; a drag once it moves
@@ -34,6 +50,7 @@ export class UI {
 
     this.decorateHud();
     this.bindInput();
+    this.bindPanels();
     game.on((type, payload) => {
       if (type === 'toast') this.showToast(payload);
       if (type === 'over') this.lastEarned = this.meta.recordRun(game.runSummary());
@@ -46,8 +63,49 @@ export class UI {
     for (const stat of document.querySelectorAll('#hud [data-icon]')) {
       stat.insertAdjacentHTML('afterbegin', hudIcon(stat.dataset.icon));
     }
-    this.hoverTip($('goldStat'), 'income', 'bottom', () => this.incomeTip());
-    this.hoverTip($('levelStat'), 'level', 'bottom', () => this.levelTip());
+    this.hoverTip($('goldStat'), 'income', 'bottom', () => this.incomeTip(), { tap: true });
+    this.hoverTip($('levelStat'), 'level', 'bottom', () => this.levelTip(), { tap: true });
+  }
+
+  // Collapsible sections (synergies, damage) and the right-panel drawer of the phone layouts.
+  bindPanels() {
+    for (const [name, button] of [['traits', $('traitsToggle')], ['damage', $('damageToggle')]]) {
+      document.body.classList.toggle(`${name}-collapsed`, !!this.uiState[name]);
+      button.addEventListener('click', () => {
+        this.uiState[name] = !this.uiState[name];
+        document.body.classList.toggle(`${name}-collapsed`, this.uiState[name]);
+        try {
+          window.localStorage.setItem(UI_STATE_KEY, JSON.stringify(this.uiState));
+        } catch {
+          // blocked storage: the choice lasts for this session only
+        }
+        this.hideTip();
+      });
+    }
+    $('panelToggle').addEventListener('click', () => this.setPanelOpen(!document.body.classList.contains('panel-open')));
+    // Touch: a long press shows a tooltip and must not also click; the next tap anywhere closes it.
+    window.addEventListener('click', (event) => {
+      if (performance.now() < this.suppressClickUntil) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    }, true);
+    window.addEventListener('pointerdown', (event) => {
+      const owner = event.target.closest?.('[data-tip-key]');
+      if (this.tipTouch && owner?.dataset.tipKey !== this.tipKey) this.hideTip();
+    }, true);
+    window.addEventListener('contextmenu', (event) => {
+      if (this.touch) event.preventDefault(); // long presses are ours, not the browser's menu
+    });
+  }
+
+  compact() {
+    return this.layout() !== 'desktop';
+  }
+
+  setPanelOpen(open) {
+    document.body.classList.toggle('panel-open', open && this.compact());
+    this.hideTip();
   }
 
   // Level HUD hover: board size and the shop's tier odds, this level and the next.
@@ -91,7 +149,10 @@ export class UI {
   // ---- input ----------------------------------------------------------------
 
   bindInput() {
-    this.canvas.addEventListener('pointerdown', (event) => this.onCanvasTap(event));
+    this.canvas.addEventListener('pointerdown', (event) => {
+      if (document.body.classList.contains('panel-open')) this.setPanelOpen(false);
+      this.onCanvasTap(event);
+    });
     this.canvas.addEventListener('pointermove', (event) => {
       this.view.pointer = this.toMapPoint(event);
     });
@@ -117,10 +178,16 @@ export class UI {
     $('reroll').addEventListener('click', () => this.game.reroll());
     $('buyXp').addEventListener('click', () => this.game.buyXp());
     $('sell').addEventListener('click', () => {
-      if (this.view.selected && this.game.sell(this.view.selected)) this.select(null);
+      if (this.heldItem !== null) this.sellItem(this.heldItem);
+      else if (this.view.selected && this.game.sell(this.view.selected)) this.select(null);
     });
     $('startWave').addEventListener('click', () => {
-      if (this.game.startWave()) this.select(null);
+      // Phones keep the wave choice in the drawer: the button opens it until a wave is chosen.
+      if (!this.game.chosenEncounter) this.setPanelOpen(true);
+      else if (this.game.startWave()) {
+        this.select(null);
+        this.setPanelOpen(false);
+      }
     });
     // Speed: the button cycles 1x → 2x → 3x → 5x → 10x; keys 1-5 pick one directly.
     $('speed').title = 'Game speed (keys 1-5)';
@@ -225,7 +292,13 @@ export class UI {
         game.kill(enemy, null);
       }
     });
-    $('left').append(panel);
+    (this.compact() ? $('right') : $('left')).append(panel);
+  }
+
+  // Touch drags hold the unit or item above the finger; drops are judged where it is drawn.
+  liftedPoint(event) {
+    if (event.pointerType !== 'touch') return event;
+    return { clientX: event.clientX, clientY: event.clientY - TOUCH_LIFT, pointerType: 'touch' };
   }
 
   toMapPoint(event) {
@@ -291,9 +364,10 @@ export class UI {
       document.body.classList.add('dragging');
     }
     const drag = this.view.drag;
-    drag.point = this.toMapPoint(event);
-    drag.sell = this.overSellZone(event);
-    drag.over = drag.sell ? null : this.slotAt(event);
+    const at = this.liftedPoint(event);
+    drag.point = this.toMapPoint(at);
+    drag.sell = this.overSellZone(at);
+    drag.over = drag.sell ? null : this.slotAt(at);
     document.body.classList.toggle('sell-hover', drag.sell);
   }
 
@@ -304,8 +378,9 @@ export class UI {
     this.cancelDrag();
     if (drag) {
       // Judge the drop where the button came up, not where the last move was.
-      drag.sell = this.overSellZone(event);
-      drag.over = drag.sell ? null : this.slotAt(event);
+      const at = this.liftedPoint(event);
+      drag.sell = this.overSellZone(at);
+      drag.over = drag.sell ? null : this.slotAt(at);
     }
     if (!drag) {
       this.onSlot(press.from); // it was a tap
@@ -361,11 +436,13 @@ export class UI {
       document.body.classList.add('item-dragging', 'dragging');
       $('sellZone').textContent = `Drop here to sell (+${this.game.itemSellValue(itemId)}g)`;
       this.hideTip();
+      this.setPanelOpen(false); // the drawer would hide the units
     }
-    press.ghost.style.transform = `translate(${event.clientX - 21}px, ${event.clientY - 21}px)`;
-    document.body.classList.toggle('sell-hover', this.overSellZone(event));
+    const at = this.liftedPoint(event);
+    press.ghost.style.transform = `translate(${at.clientX - 21}px, ${at.clientY - 21}px)`;
+    document.body.classList.toggle('sell-hover', this.overSellZone(at));
     // The unit under the item is selected, so its items show in the info panel.
-    const slot = this.slotUnder(event);
+    const slot = this.slotUnder(at);
     const target = slot && this.game.getAt(slot) ? slot : null;
     const current = this.view.selected;
     if (target?.zone !== current?.zone || target?.index !== current?.index) this.select(target);
@@ -374,17 +451,19 @@ export class UI {
   onItemDrop(event) {
     const press = this.itemPress;
     this.cancelItemDrag();
+    if (performance.now() < this.suppressClickUntil) return; // a long press showed the tooltip
     if (!press.ghost) {
       // A click: hold the item; the next click on a unit gives it.
       this.heldItem = this.heldItem === press.index ? null : press.index;
       this.dirty = true;
       return;
     }
-    if (this.overSellZone(event)) {
+    const at = this.liftedPoint(event);
+    if (this.overSellZone(at)) {
       this.sellItem(press.index);
       return;
     }
-    const slot = this.slotUnder(event);
+    const slot = this.slotUnder(at);
     if (slot && this.game.getAt(slot)) this.giveItem(press.index, slot);
   }
 
@@ -472,13 +551,16 @@ export class UI {
       const tile = this.make('button', `item-tile${this.heldItem === index ? ' held' : ''}`);
       tile.innerHTML = this.itemBadgeHtml(def, 34);
       tile.addEventListener('pointerdown', (event) => this.onItemPress(event, index));
-      this.hoverTip(tile, `item:${index}:${itemId}`, 'left', () => this.itemTip(def, `Sells for ${game.itemSellValue(itemId)}g: drag it onto the bottom panel, or click it and press E.`));
+      const sellHow = this.touch ? 'drag it onto the bottom panel, or tap it and then Sell' : 'drag it onto the bottom panel, or click it and press E';
+      this.hoverTip(tile, `item:${index}:${itemId}`, 'left', () => this.itemTip(def, `Sells for ${game.itemSellValue(itemId)}g: ${sellHow}.`));
       tiles.append(tile);
     });
     container.append(tiles);
     const hint =
       this.heldItem !== null
-        ? 'Click a unit to give it the item, E sells it, Esc cancels.'
+        ? this.touch
+          ? 'Tap a unit to give it the item, or Sell to sell it.'
+          : 'Click a unit to give it the item, E sells it, Esc cancels.'
         : 'Drag an item onto a unit between waves (or onto the bottom panel to sell). Two components on one unit forge a finished item.';
     container.append(this.make('small', 'muted', hint));
   }
@@ -681,11 +763,14 @@ export class UI {
       const pips = trait.def.thresholds.map((t) => `<i class="${trait.count >= t ? 'on' : ''}">${t}</i>`).join('');
       row.innerHTML = `${traitBadge(trait.def, 30, !trait.level)}
         <span class="trait-name"><b>${trait.def.name}</b><small>${trait.count ? `${trait.count} on board` : trait.def.kind === 'pantheon' ? 'Pantheon' : 'Domain'}</small></span>
-        <span class="pips">${pips}</span>`;
-      this.hoverTip(row, `trait:${trait.def.id}`, 'right', () => this.traitTip(trait));
-      row.addEventListener('click', () => this.showToast(`${trait.def.name}: ${trait.def.desc}`));
+        <span class="pips">${pips}</span><span class="trait-count">${trait.count}</span>`;
+      const placement = this.layout() === 'portrait' ? 'bottom' : 'right';
+      this.hoverTip(row, `trait:${trait.def.id}`, placement, () => this.traitTip(trait), { tap: true });
+      if (!this.touch) row.addEventListener('click', () => this.showToast(`${trait.def.name}: ${trait.def.desc}`));
       container.append(row);
     }
+    const active = traits.filter((trait) => trait.level).length;
+    $('traitsToggle').dataset.summary = active ? `${active} active` : '';
   }
 
   traitTip(trait) {
@@ -723,12 +808,15 @@ export class UI {
         prep: this.slotAt
           ? 'Drag units from the bench onto the altars, or between altars. Drop one on the shop to sell it. Click a unit for details.'
           : 'Tap a unit on the bench, then an altar on the map. Tap a synergy to read it.',
-        wave: 'Units cast on their own. Kills give Devotion: press Q with the mouse over the map to cast your patron power (or click it, then the map).',
+        wave: this.touch
+          ? 'Units cast on their own. Kills give Devotion: tap your patron power, then the map.'
+          : 'Units cast on their own. Kills give Devotion: press Q with the mouse over the map to cast your patron power (or click it, then the map).',
         blessing: '',
         forge: '',
         over: '',
       };
       container.innerHTML = `<span class="muted">${hints[game.phase]}</span>`;
+      container.classList.remove('has-unit');
       return;
     }
     const def = game.unitDefs[unit.id];
@@ -736,6 +824,7 @@ export class UI {
     const pantheon = game.traitDefs[def.pantheon];
     const domain = game.traitDefs[def.domain];
     const ability = game.abilities[unit.id];
+    container.classList.add('has-unit');
     container.innerHTML = `
       <div class="tip-head">${this.portraitHtml(unit.id, 'portrait')}<div>
         <b class="unit-name">${def.name} <em>${'★'.repeat(unit.star)}</em></b>
@@ -750,7 +839,7 @@ export class UI {
     container.querySelectorAll('.unit-item').forEach((element) => {
       const slot = Number(element.dataset.index);
       const def = game.itemDefs[unit.items[slot]];
-      const note = game.phase === 'prep' ? 'Click to take it back to your items.' : 'Items can be taken back between waves.';
+      const note = game.phase === 'prep' ? `${this.touch ? 'Tap' : 'Click'} to take it back to your items.` : 'Items can be taken back between waves.';
       this.hoverTip(element, `unit-item:${unit.uid}:${slot}:${def.id}`, 'left', () => this.itemTip(def, note));
       element.addEventListener('click', () => {
         if (game.unequip(loc, slot)) this.hideTip();
@@ -842,10 +931,14 @@ export class UI {
     $('reroll').disabled = game.gold < game.rerollCost;
     $('buyXp').innerHTML = `Buy XP (${game.cfg.xpCost}g) ${key('F')}`;
     $('buyXp').disabled = game.gold < game.cfg.xpCost || game.levelInfo.xpToNext === null;
-    $('sell').innerHTML = `${selectedUnit ? `Sell (+${game.unitCost(selectedUnit)}g)` : 'Sell'} ${key('E')}`;
-    $('sell').disabled = !selectedUnit || game.phase !== 'prep';
+    const heldItem = this.heldItem !== null ? game.items[this.heldItem] : null;
+    const sellValue = heldItem ? game.itemSellValue(heldItem) : selectedUnit ? game.unitCost(selectedUnit) : null;
+    $('sell').innerHTML = `${sellValue !== null ? `Sell (+${sellValue}g)` : 'Sell'} ${key('E')}`;
+    $('sell').disabled = sellValue === null || game.phase !== 'prep';
     $('startWave').innerHTML = game.chosenEncounter ? `Start wave ${game.wave + 1} ${key('W')}` : 'Choose next wave';
-    $('startWave').disabled = !game.chosenEncounter;
+    // Phones: the button opens the drawer that holds the wave choice.
+    $('startWave').disabled = !game.chosenEncounter && !this.compact();
+    $('panelToggle').classList.toggle('attention', game.phase === 'prep' && !game.chosenEncounter);
   }
 
   renderEncounters() {
@@ -1099,50 +1192,93 @@ export class UI {
   // ---- hover tooltip ----------------------------------------------------------
 
   // placement: 'right' of the element (side panel) or 'top' (dock).
-  hoverTip(element, key, placement, build) {
+  // Mouse: shown while hovering. Touch: a long press shows it; with tap: true (elements that do
+  // nothing else when tapped) a tap toggles it. A touch tooltip stays until the next tap.
+  hoverTip(element, key, placement, build, { tap = false } = {}) {
     element.dataset.tipKey = key;
-    element.addEventListener('mouseenter', () => this.showTip(element, key, placement, build));
-    element.addEventListener('mouseleave', () => this.hideTip());
     element.tipArgs = [key, placement, build];
+    element.addEventListener('pointerenter', (event) => event.pointerType === 'mouse' && this.showTip(element, key, placement, build));
+    element.addEventListener('pointerleave', (event) => event.pointerType === 'mouse' && this.hideTip());
+    if (tap) {
+      element.addEventListener('click', () => {
+        if (!this.touch) return;
+        if (this.tipKey === key) this.hideTip();
+        else this.showTip(element, key, placement, build, true);
+      });
+    }
+    element.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'mouse') return;
+      const start = { x: event.clientX, y: event.clientY };
+      const timer = setTimeout(() => {
+        cleanup();
+        if (!element.isConnected || this.itemPress?.ghost || this.view.drag) return;
+        this.showTip(element, key, placement, build, true);
+        this.suppressClickUntil = performance.now() + 800;
+      }, LONG_PRESS_MS);
+      const moved = (e) => Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10 && cancel();
+      const cancel = () => {
+        clearTimeout(timer);
+        cleanup();
+      };
+      const cleanup = () => {
+        window.removeEventListener('pointermove', moved);
+        window.removeEventListener('pointerup', cancel);
+        window.removeEventListener('pointercancel', cancel);
+      };
+      window.addEventListener('pointermove', moved);
+      window.addEventListener('pointerup', cancel);
+      window.addEventListener('pointercancel', cancel);
+    });
   }
 
-  showTip(anchor, key, placement, build) {
+  showTip(anchor, key, placement, build, touch = false) {
     const tip = $('tooltip');
     tip.innerHTML = build();
     tip.hidden = false;
     this.tipKey = key;
+    this.tipTouch = touch;
     const a = anchor.getBoundingClientRect();
     const t = tip.getBoundingClientRect();
     const margin = 10;
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    // Beside the element when there is room, otherwise above or below it (narrow screens).
+    if ((placement === 'right' && a.right + margin + t.width > W) || (placement === 'left' && a.left - margin - t.width < 0)) {
+      placement = a.top > H / 2 ? 'top' : 'bottom';
+    }
+    if (placement === 'top' && a.top - t.height - margin < 0) placement = 'bottom';
     let x;
     let y;
     if (placement === 'right') {
       x = a.right + margin;
-      y = Math.min(a.top, window.innerHeight - t.height - margin);
+      y = a.top;
     } else if (placement === 'left') {
       x = a.left - t.width - margin;
-      y = Math.min(a.top, window.innerHeight - t.height - margin);
+      y = a.top;
     } else if (placement === 'bottom') {
-      x = Math.min(Math.max(margin, a.left), window.innerWidth - t.width - margin);
+      x = a.left + a.width / 2 - t.width / 2;
       y = a.bottom + margin;
     } else {
-      x = Math.min(Math.max(margin, a.left + a.width / 2 - t.width / 2), window.innerWidth - t.width - margin);
+      x = a.left + a.width / 2 - t.width / 2;
       y = a.top - t.height - margin;
     }
-    tip.style.left = `${Math.max(margin, x)}px`;
-    tip.style.top = `${Math.max(margin, y)}px`;
+    tip.style.left = `${Math.max(margin, Math.min(x, W - t.width - margin))}px`;
+    tip.style.top = `${Math.max(margin, Math.min(y, H - t.height - margin))}px`;
   }
 
   hideTip() {
     $('tooltip').hidden = true;
     this.tipKey = null;
+    this.tipTouch = false;
   }
 
-  // Panels are rebuilt when the game changes; keep the tooltip on the element the mouse is still over.
+  // Panels are rebuilt when the game changes; keep the tooltip on the element the mouse is still over
+  // (or, for a touch tooltip, on the rebuilt element with the same key).
   restoreTip() {
     if (!this.tipKey) return;
     const element = document.querySelector(`[data-tip-key="${this.tipKey}"]`);
-    if (element && element.matches(':hover') && element.tipArgs) this.showTip(element, ...element.tipArgs);
+    const keep = element && element.tipArgs && (this.tipTouch || element.matches(':hover'));
+    if (keep) this.showTip(element, ...element.tipArgs, this.tipTouch);
     else this.hideTip();
   }
 

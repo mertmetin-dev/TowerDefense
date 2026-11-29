@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>Pantheon TD Prototype</title>
   <link rel="stylesheet" href="style.css">
   <script type="importmap">
@@ -14,17 +14,19 @@
   <div id="stage"><canvas id="board"></canvas></div>
 
   <header id="hud">
-    <span class="stat" data-icon="lives" title="Lives">Lives <b id="lives"></b></span>
-    <span class="stat" id="goldStat" data-icon="gold">Gold <b id="gold"></b><span id="income"></span></span>
-    <span class="stat" id="levelStat" data-icon="level">Lv <b id="level"></b></span>
-    <span class="stat" data-icon="wave" title="Wave">Wave <b id="wave"></b></span>
-    <span class="stat" data-icon="units" title="Units on the board / allowed at this level">Units <b id="units"></b></span>
-    <span class="stat" data-icon="devotion" title="Devotion: kills fill it, your patron power spends it">Devotion <b id="devotion"></b></span>
+    <span class="stat" data-icon="lives" title="Lives"><span class="label">Lives</span> <b id="lives"></b></span>
+    <span class="stat" id="goldStat" data-icon="gold"><span class="label">Gold</span> <b id="gold"></b><span id="income"></span></span>
+    <span class="stat" id="levelStat" data-icon="level"><span class="label">Lv</span> <b id="level"></b></span>
+    <span class="stat" data-icon="wave" title="Wave"><span class="label">Wave</span> <b id="wave"></b></span>
+    <span class="stat" data-icon="units" title="Units on the board / allowed at this level"><span class="label">Units</span> <b id="units"></b></span>
+    <span class="stat" data-icon="devotion" title="Devotion: kills fill it, your patron power spends it"><span class="label">Devotion</span> <b id="devotion"></b></span>
     <button id="speed" class="small">1x</button>
+    <!-- Compact (phone) layout only: opens the right panel as a drawer. -->
+    <button id="panelToggle" class="small">Details</button>
   </header>
 
   <aside id="left">
-    <h3>Synergies</h3>
+    <button id="traitsToggle" class="panel-toggle"><h3>Synergies</h3><i class="chevron"></i></button>
     <section id="traits"></section>
   </aside>
 
@@ -43,7 +45,7 @@
       <div id="encounters"></div>
     </section>
     <section id="damageBox" hidden>
-      <h3 id="damageTitle">Damage</h3>
+      <button id="damageToggle" class="panel-toggle"><h3 id="damageTitle">Damage</h3><i class="chevron"></i></button>
       <div id="damage"></div>
     </section>
   </aside>
@@ -64,6 +66,10 @@
       3D models: KayKit by Kay Lousberg (CC0), Kenney (CC0), Broken Stone Column and Glowing Rune Stone by
       <a href="https://polyfork.dev" target="_blank" rel="noopener">Polyfork</a> (CC BY 4.0).
       <a href="assets/models/CREDITS.md" target="_blank">Credits</a> · three.js
+    </div>
+    <div id="creditsShort">
+      3D models: KayKit, Kenney (CC0), Polyfork (CC BY 4.0) ·
+      <a href="assets/models/CREDITS.md" target="_blank">Credits</a>
     </div>
   </footer>
 

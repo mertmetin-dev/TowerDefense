@@ -596,3 +596,208 @@ button.unit-item:hover { background: #ffffff24; }
 .odds.zero { opacity: 0.3; }
 .odds.tier1 { color: #c4c9d3; } .odds.tier2 { color: #7ee0a0; } .odds.tier3 { color: #9fd0ff; }
 .odds.tier4 { color: #d2a6ff; } .odds.tier5 { color: var(--accent); }
+
+/* ---- collapsible sections (synergies, damage) ---------------------------------- */
+.panel-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.panel-toggle h3 { margin: 4px 0; }
+.panel-toggle .chevron {
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg) translate(-2px, -2px);
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+#traitsToggle .chevron { margin-left: 0; }
+body.traits-collapsed #traitsToggle .chevron,
+body.damage-collapsed #damageToggle .chevron { transform: rotate(-45deg); }
+body.traits-collapsed #traits,
+body.damage-collapsed #damage { display: none; }
+#traitsToggle::after { font-size: 11px; color: var(--accent); }
+body.traits-collapsed #traitsToggle::after { content: attr(data-summary); }
+#damageToggle h3 { margin: 0; }
+body:not(.damage-collapsed) #damageToggle { margin-bottom: 6px; }
+
+/* Only used by the compact (phone) layouts below. */
+#panelToggle, #creditsShort, .trait-count { display: none; }
+
+/* ---- touch screens ----------------------------------------------------------- */
+body { -webkit-touch-callout: none; }
+img { -webkit-user-drag: none; }
+#tooltip { max-width: calc(100vw - 20px); }
+@media (hover: none) {
+  kbd { display: none; }
+  #shop .card:not(:disabled):hover { transform: none; box-shadow: none; }
+  .item-tile:hover, button.unit-item:hover { background: #ffffff10; }
+}
+
+/* ---- compact layouts: phones and small tablets ------------------------------------
+   Keep the media queries in sync with PORTRAIT / LANDSCAPE in src/main.js.
+   The right panel becomes a drawer over the map (Details button); a selected unit's
+   info floats on its own. Synergies shrink to badges; tap one for its details. */
+@media (orientation: portrait) and (max-width: 900px), (orientation: landscape) and (max-height: 560px) {
+  :root {
+    --safe-t: env(safe-area-inset-top, 0px);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    --safe-l: env(safe-area-inset-left, 0px);
+    --safe-r: env(safe-area-inset-right, 0px);
+  }
+  html, body { font-size: 13px; }
+
+  #hud {
+    height: calc(var(--hud-h) + var(--safe-t));
+    padding: var(--safe-t) calc(8px + var(--safe-r)) 0 calc(8px + var(--safe-l));
+    gap: 4px 5px;
+  }
+  #hud .stat { padding: 3px 8px; gap: 4px; font-size: 12px; }
+  #hud .stat .label { display: none; }
+  #hud .stat b { font-size: 14px; }
+  #hud button.small { min-height: 30px; padding: 3px 10px; }
+  #panelToggle { display: inline-block; }
+  #panelToggle.attention { border-color: var(--accent); color: var(--accent); animation: glow 0.9s ease-in-out infinite alternate; }
+  body.panel-open #panelToggle { background: #3d5bd9; border-color: #5672ec; }
+
+  /* Synergy badges with their unit count. */
+  #left { gap: 4px; }
+  #left h3 { display: none; }
+  #traitsToggle { width: auto; flex: none; padding: 4px; color: var(--text); }
+  body.traits-collapsed #traitsToggle { padding: 4px 10px; border-radius: 999px; background: rgba(15, 17, 21, 0.82); }
+  body.traits-collapsed #left h3 { display: block; font-size: 10px; }
+  #left .trait-name, #left .pips { display: none; }
+  .trait-row { position: relative; width: auto; padding: 3px; gap: 0; border-radius: 50%; }
+  .trait-count {
+    display: block;
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 3px;
+    border-radius: 8px;
+    background: #0f1115;
+    border: 1px solid var(--trait-color);
+    font: 700 10px/14px system-ui, sans-serif;
+    text-align: center;
+  }
+  .trait-row.empty .trait-count { display: none; }
+
+  /* Right panel: a drawer. Closed, only a selected unit's info card shows. */
+  #right {
+    top: var(--drawer-top);
+    right: calc(6px + var(--safe-r));
+    width: min(340px, calc(100vw - 12px));
+    max-height: calc(100% - var(--drawer-top) - var(--dock-h) - var(--safe-b) - 6px);
+    padding: 8px;
+    border-radius: 12px;
+    pointer-events: none;
+  }
+  body:not(.panel-open) #right { overflow: visible; }
+  body:not(.panel-open) #right > :not(#info.has-unit) { display: none !important; }
+  body.dragging:not(.panel-open) #right > #info { display: none !important; }
+  /* The floating card lets taps through to the map, except on its item buttons. */
+  body:not(.panel-open) #info.has-unit { padding: 6px 8px; gap: 2px; box-shadow: 0 6px 18px #0008; background: rgba(15, 17, 21, 0.88); }
+  body:not(.panel-open) #info .unit-item { pointer-events: auto; }
+  body:not(.panel-open) #info .tip-head { margin-bottom: 0; }
+  body:not(.panel-open) #info .stats b { font-size: 12px; }
+  body:not(.panel-open) #info .stats span { padding: 2px; }
+  body:not(.panel-open) #info .unit-items { margin-top: 2px; }
+  body.panel-open #right { pointer-events: auto; background: rgba(12, 14, 19, 0.95); box-shadow: 0 10px 30px #000b; }
+  #info { font-size: 12px; }
+  #info .portrait { width: 40px; height: 40px; }
+  #info .tip-head b { font-size: 15px; }
+
+  #dock {
+    height: calc(var(--dock-h) + var(--safe-b));
+    padding: 6px calc(8px + var(--safe-r)) calc(14px + var(--safe-b)) calc(8px + var(--safe-l));
+  }
+  #prep { width: 100%; gap: 6px; }
+  #shop { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+  #shop .card { border-width: 2px; border-radius: 8px; }
+  .card-foot { padding: 2px 4px 3px; }
+  .card-foot b { font-size: 11px; }
+  .card .cost { font-size: 11px; }
+  .card-badges { top: 3px; left: 3px; gap: 2px; }
+  .card-badges .trait-badge { width: 16px !important; height: 16px !important; box-shadow: 0 0 0 1px #0f1115; }
+  .card-badges .trait-badge .icon { width: 11px; height: 11px; }
+  .card .owned { top: 3px; right: 3px; font-size: 9px; padding: 0 4px; }
+  #actions button { padding: 4px; font-size: 12px; line-height: 1.15; }
+  #abilities { width: 100%; }
+  .ability { min-height: 64px; }
+  #credits { display: none; }
+  #creditsShort {
+    display: block;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(1px + var(--safe-b));
+    text-align: center;
+    font-size: 9px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  #creditsShort a { color: inherit; }
+  #toast { bottom: calc(var(--dock-h) + var(--safe-b) + 12px); }
+  .loading-note { bottom: calc(var(--dock-h) + var(--safe-b) + 12px); }
+
+  #modal { padding: calc(10px + var(--safe-t)) 10px calc(10px + var(--safe-b)); }
+  .forge-offers { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+  .forge-item { min-height: 120px; }
+}
+
+/* Phone held upright: two HUD rows, synergy strip under them, shop over the action row. */
+@media (orientation: portrait) and (max-width: 900px) {
+  :root { --hud-h: 72px; --dock-h: 176px; --drawer-top: calc(var(--hud-h) + var(--safe-t) + 50px); }
+  #hud { flex-wrap: wrap; align-content: center; }
+  #left {
+    top: calc(var(--hud-h) + var(--safe-t));
+    left: 0;
+    right: 0;
+    width: auto;
+    max-height: none;
+    flex-direction: row;
+    align-items: center;
+    padding: 6px calc(8px + var(--safe-r)) 6px calc(8px + var(--safe-l));
+    overflow: visible;
+  }
+  body:not(.traits-collapsed) #left { background: rgba(15, 17, 21, 0.55); }
+  #traits { flex-direction: row; align-items: center; justify-content: space-between; flex: 1; width: auto; gap: 4px; }
+  body:not(.traits-collapsed) #traitsToggle .chevron { transform: rotate(135deg); }
+  #dock { flex-direction: column; }
+  #prep { flex-direction: column; }
+  #shop { flex: 1; min-height: 0; }
+  #actions { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; height: 44px; flex: none; }
+}
+
+/* Phone held sideways: one HUD row, synergies in two columns on the left, the map seen from the side. */
+@media (orientation: landscape) and (max-height: 560px) {
+  :root { --hud-h: 40px; --dock-h: 104px; --drawer-top: calc(var(--hud-h) + var(--safe-t) + 6px); }
+  #hud { gap: 5px; }
+  #left {
+    top: calc(var(--hud-h) + var(--safe-t) + 6px);
+    left: calc(4px + var(--safe-l));
+    width: auto;
+    max-height: calc(100% - var(--hud-h) - var(--safe-t) - var(--dock-h) - var(--safe-b) - 12px);
+    padding: 4px;
+  }
+  #traits { display: grid; grid-template-columns: repeat(2, auto); gap: 6px; width: auto; }
+  .trait-row .trait-badge { width: 26px !important; height: 26px !important; }
+  .trait-row .trait-badge .icon { width: 17px; height: 17px; }
+  body:not(.traits-collapsed) #traitsToggle .chevron { transform: rotate(-135deg); }
+  #right { width: min(320px, 45vw); }
+  #prep { flex-direction: row; }
+  #shop { flex: 1; min-width: 0; }
+  #actions { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 230px; flex: none; gap: 5px; }
+}

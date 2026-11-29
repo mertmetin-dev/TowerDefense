@@ -74,6 +74,8 @@ export class Renderer3D {
     this.game = game;
     this.canvas = canvas;
     this.insets = options.insets || (() => ({ left: 0, right: 0, top: 0, bottom: 0 }));
+    this.yawOf = options.yaw || (() => 0); // camera heading around the map; 0 = from the south
+    this.yaw = 0;
     this.portraits = {}; // unit id -> image URL, made from the 3D models
     this.onPortraits = null;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -167,6 +169,7 @@ export class Renderer3D {
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
     const inset = this.insets();
+    this.yaw = this.yawOf();
     const freeW = Math.max(120, w - inset.left - inset.right);
     const freeH = Math.max(120, h - inset.top - inset.bottom);
     this.camera.clearViewOffset();
@@ -176,7 +179,7 @@ export class Renderer3D {
     this.camera.setViewOffset(freeW, freeH, -inset.left, -inset.top, w, h);
   }
 
-  // Tilted view from the south. Tries a few aim points and keeps the closest camera that still
+  // Tilted view from the south (or turned by this.yaw). Tries a few aim points and keeps the closest camera that still
   // frames the whole playfield (with unit heads on the top row).
   fitCamera() {
     const { width, height } = this.game.map;
@@ -187,9 +190,10 @@ export class Renderer3D {
       corners.push(this.toWorld(x, y, 0), this.toWorld(x, y, 1.5));
     }
     const center = this.toWorld(width / 2, height / 2, 0);
+    const back = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); // from the target toward the camera
     const place = (dz, dist) => {
-      const target = center.clone().add(new THREE.Vector3(0, 0, dz));
-      this.camera.position.set(target.x, Math.sin(pitch) * dist, target.z + Math.cos(pitch) * dist);
+      const target = center.clone().addScaledVector(back, dz);
+      this.camera.position.set(target.x + back.x * Math.cos(pitch) * dist, Math.sin(pitch) * dist, target.z + back.z * Math.cos(pitch) * dist);
       this.camera.lookAt(target);
       this.camera.updateMatrixWorld();
     };
@@ -691,7 +695,7 @@ export class Renderer3D {
       const target = dragged ? this.toWorld(drag.point.x, drag.point.y, 0.9) : this.slotWorld(view.loc);
       view.root.position.lerp(target, Math.min(1, dt * (dragged ? 30 : 14)));
       // Turn toward the last target, back toward the camera between waves.
-      const want = wave && view.loc.zone === 'board' ? view.yaw : 0;
+      const want = wave && view.loc.zone === 'board' ? view.yaw : this.yaw;
       view.spin.rotation.y += angleDelta(view.spin.rotation.y, want) * Math.min(1, dt * 10);
 
       if (view.spawn > 0) {
@@ -711,6 +715,11 @@ export class Renderer3D {
       view.mana.group.quaternion.copy(this.camera.quaternion);
       // On the bench the name sits a little higher, clear of the deck's front rail.
       view.label.position.y = view.loc.zone === 'bench' ? 0.12 : -0.05;
+      // Name and mana bar sit on the camera's side of the unit.
+      const ox = Math.sin(this.yaw) * 0.75;
+      const oz = Math.cos(this.yaw) * 0.75;
+      view.label.position.x = view.mana.group.position.x = ox;
+      view.label.position.z = view.mana.group.position.z = oz;
     }
   }
 
