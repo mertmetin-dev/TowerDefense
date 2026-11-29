@@ -11,7 +11,8 @@ ES modules and `fetch` need a web server (opening `index.html` as a file does no
 
 Then open http://127.0.0.1:8137 (on a phone in the same network: start the server with `--bind 0.0.0.0` and open the computer's address). `window.game` (and `window.renderer3d` in 3D) is exposed in the console for tweaking.
 Desktop layout: the 3D view fills the window; drag units from the bench (the deck in front of the map) onto altars,
-between altars, or onto the shop to sell. Items: Hephaestus' Forge opens after every boss; drag an item from the Items panel onto a unit
+between altars, or onto the shop to sell. Units move only by drag and drop: a click (tap) just selects a unit to show its info
+(or Sell it), clicking another unit selects that one, and a drop leaves nothing selected. Items: Hephaestus' Forge opens after every boss; drag an item from the Items panel onto a unit
 (or click it, then the unit). Two components on one unit forge a finished item (`data/items.json`).
 Click an item in a unit's info to take it back; drag a stash item onto the bottom panel (or click it, then E)
 to sell it. The right panel shows each unit's damage, live during a wave and for the last wave between waves. Next wave: when there is a choice of encounters, the Next wave button (W) opens a window with them and picking one (or its number key) starts the wave at once;

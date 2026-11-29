@@ -427,9 +427,8 @@ export class UI {
       return;
     }
     const to = drag.over;
-    if (to && !(to.zone === drag.from.zone && to.index === drag.from.index)) {
-      if (this.game.move(drag.from, to)) this.select(to);
-    }
+    if (to && !(to.zone === drag.from.zone && to.index === drag.from.index)) this.game.move(drag.from, to);
+    this.select(null); // nothing stays selected after a drop (the info card would cover the map on phones)
   }
 
   // ---- items: drag (or click) from the stash onto a unit ---------------------------
@@ -521,7 +520,7 @@ export class UI {
     const itemId = game.items[index];
     const before = unit.items.length;
     this.heldItem = null;
-    // Nothing stays selected afterwards: a selected unit would make the next click a swap.
+    // Nothing stays selected afterwards, as after a unit drop.
     this.select(null);
     if (!game.equip(index, loc)) return;
     // A forge (two components joining) is announced by the game; a plain equip here.
@@ -695,13 +694,15 @@ export class UI {
     return best;
   }
 
-  // Tap-to-select, tap-to-place. Outside the prep phase taps only show unit info.
+  // A tap selects the unit under it (again: deselects); tapping another unit selects that one.
+  // Units move only by drag and drop. The ?2d view has no drag, so there a second tap still places.
   onSlot(loc) {
     const game = this.game;
     const unit = game.getAt(loc);
     const selected = this.view.selected;
-    if (game.phase !== 'prep') {
-      this.select(unit ? loc : null);
+    const same = selected && selected.zone === loc.zone && selected.index === loc.index;
+    if (this.slotAt || game.phase !== 'prep') {
+      this.select(unit && !same ? loc : null);
       return;
     }
     if (selected) {
