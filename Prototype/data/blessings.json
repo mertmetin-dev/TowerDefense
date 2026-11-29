@@ -1,0 +1,13 @@
+[
+  { "id": "goldPouch", "name": "Golden Pouch", "desc": "+10 gold now.", "effect": { "type": "gold", "value": 10 } },
+  { "id": "insight", "name": "Oracle's Insight", "desc": "+8 XP now.", "effect": { "type": "xp", "value": 8 } },
+  { "id": "sharpBlades", "name": "Sharpened Blades", "desc": "All units deal +15% damage.", "effect": { "type": "damage", "value": 0.15 } },
+  { "id": "swiftHands", "name": "Swift Hands", "desc": "All units gain +15% attack speed.", "effect": { "type": "attackSpeed", "value": 0.15 } },
+  { "id": "farSight", "name": "Far Sight", "desc": "All units gain +15% range.", "effect": { "type": "range", "value": 0.15 } },
+  { "id": "usurer", "max": 1, "name": "Usurer's Ledger", "desc": "Interest cap +2.", "effect": { "type": "interestCap", "value": 2 } },
+  { "id": "cheapOmens", "max": 1, "name": "Cheap Omens", "desc": "Rerolls cost 1 less.", "effect": { "type": "rerollDiscount", "value": 1 } },
+  { "id": "highWalls", "name": "High Walls", "desc": "+8 lives.", "effect": { "type": "lives", "value": 8 } },
+  { "id": "manaSpring", "name": "Mana Spring", "desc": "Units gain mana 30% faster.", "effect": { "type": "manaGain", "value": 0.3 } },
+  { "id": "extraAltar", "max": 1, "name": "Extra Altar", "desc": "+1 max units on the board.", "effect": { "type": "maxUnits", "value": 1 } },
+  { "id": "divineGift", "name": "Divine Gift", "desc": "A random tier 5 god joins your bench.", "effect": { "type": "randomUnit", "tier": 5 } }
+]

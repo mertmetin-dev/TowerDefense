@@ -1,0 +1,23 @@
+[
+  { "id": "greek", "name": "Greek", "kind": "pantheon", "color": "#4f8ef7", "thresholds": [2, 4, 6],
+    "effect": { "type": "attackSpeed", "values": [0.2, 0.5, 1.0] },
+    "desc": "Members gain +20% / +50% / +100% attack speed." },
+  { "id": "norse", "name": "Norse", "kind": "pantheon", "color": "#9aa7b8", "thresholds": [2, 4, 6],
+    "effect": { "type": "killStack", "values": [0.03, 0.06, 0.12] },
+    "desc": "Each kill gives the member +3% / +6% / +12% damage for the rest of the wave." },
+  { "id": "egyptian", "name": "Egyptian", "kind": "pantheon", "color": "#e0b341", "thresholds": [2, 4, 6],
+    "effect": { "type": "armorShred", "values": [{ "shred": 4, "amplify": 0 }, { "shred": 10, "amplify": 0 }, { "shred": 10, "amplify": 0.25 }] },
+    "desc": "Member hits reduce enemy armor by 4 / 10 for 3s. At 6: hit enemies also take +25% damage from every source for 3s." },
+  { "id": "war", "name": "War", "kind": "domain", "color": "#e05252", "thresholds": [2, 3],
+    "effect": { "type": "damage", "values": [0.25, 0.6] },
+    "desc": "Members deal +25% / +60% damage." },
+  { "id": "storm", "name": "Storm", "kind": "domain", "color": "#6fd3f2", "thresholds": [2, 3],
+    "effect": { "type": "chain", "values": [1, 2] },
+    "desc": "Member attacks chain to 1 / 2 extra enemies at 70% damage." },
+  { "id": "death", "name": "Death", "kind": "domain", "color": "#a77be0", "thresholds": [2, 3],
+    "effect": { "type": "slowExecute", "values": [{ "slow": 0.2, "execute": 0.08 }, { "slow": 0.35, "execute": 0.15 }] },
+    "desc": "Member hits slow by 20% / 35% and execute non-boss enemies below 8% / 15% HP." },
+  { "id": "trickery", "name": "Trickery", "kind": "domain", "color": "#5cc98a", "thresholds": [2, 3],
+    "effect": { "type": "economy", "values": [{ "gold": 2, "freeRerolls": 0 }, { "gold": 3, "freeRerolls": 1 }] },
+    "desc": "+2 gold after each wave / +3 gold and 1 free reroll each prep phase." }
+]

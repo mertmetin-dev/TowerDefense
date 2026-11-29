@@ -1,0 +1,15 @@
+{
+  "favor": { "perWave": 1, "perBoss": 5, "win": 10 },
+  "unlocks": [
+    { "id": "blessing:divineGift", "kind": "blessing", "ref": "divineGift", "cost": 10 },
+    { "id": "blessing:manaSpring", "kind": "blessing", "ref": "manaSpring", "cost": 10 },
+    { "id": "blessing:usurer", "kind": "blessing", "ref": "usurer", "cost": 8 },
+    { "id": "blessing:extraAltar", "kind": "blessing", "ref": "extraAltar", "cost": 12 },
+    { "id": "start:offering", "kind": "start", "name": "Temple Offering", "desc": "Start the run with +5 gold.",
+      "effect": { "type": "gold", "value": 5 }, "cost": 10 },
+    { "id": "start:ascent", "kind": "start", "name": "Early Ascent", "desc": "Start the run at level 2.",
+      "effect": { "type": "xp", "value": 2 }, "cost": 15 },
+    { "id": "start:champion", "kind": "start", "name": "Chosen Champion", "desc": "Start the run with a random tier 2 unit.",
+      "effect": { "type": "randomUnit", "tier": 2 }, "cost": 15 }
+  ]
+}

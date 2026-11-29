@@ -1,0 +1,8 @@
+# Local notes and tooling (not part of the game)
+ClaudeMemory/
+.mcp.json
+.claude/
+
+# OS and editor files
+.DS_Store
+node_modules/

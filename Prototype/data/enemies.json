@@ -1,0 +1,7 @@
+[
+  { "id": "normal", "name": "Shade", "hp": 55, "speed": 55, "armor": 0, "lives": 1, "radius": 9, "color": "#d8d8d8" },
+  { "id": "fast", "name": "Harpy", "hp": 35, "speed": 100, "armor": 0, "lives": 1, "radius": 7, "color": "#f2a65a" },
+  { "id": "armored", "name": "Bronze Golem", "hp": 90, "speed": 42, "armor": 6, "lives": 1, "radius": 11, "color": "#b87333" },
+  { "id": "swarm", "name": "Locust", "hp": 16, "speed": 66, "armor": 0, "lives": 1, "radius": 5, "color": "#9bd16b" },
+  { "id": "boss", "name": "Titan", "hp": 900, "speed": 30, "armor": 4, "lives": 5, "radius": 18, "color": "#ff5c8a", "boss": true }
+]

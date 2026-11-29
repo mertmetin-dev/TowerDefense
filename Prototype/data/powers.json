@@ -1,0 +1,26 @@
+{
+  "devotion": { "perKill": 2, "perBoss": 20, "max": 100 },
+  "powers": [
+    { "id": "thunderbolt", "patron": "Zeus", "name": "Thunderbolt", "type": "nova",
+      "cost": 20, "radius": 95, "damage": 120, "unlockCost": 0,
+      "desc": "Zeus strikes anywhere: {damage} base damage in a {radius} radius.",
+      "ranks": [
+        { "cost": 15, "desc": "+60 base damage", "add": { "damage": 60 } },
+        { "cost": 25, "desc": "+60 base damage, +20 radius", "add": { "damage": 60, "radius": 20 } }
+      ] },
+    { "id": "hammerFall", "patron": "Thor", "name": "Hammer Fall", "type": "nova",
+      "cost": 25, "radius": 70, "damage": 150, "stun": 1.2, "unlockCost": 10,
+      "desc": "Thor's hammer lands anywhere: {damage} base damage and a {stun}s stun in a {radius} radius.",
+      "ranks": [
+        { "cost": 15, "desc": "+0.6s stun", "add": { "stun": 0.6 } },
+        { "cost": 25, "desc": "+75 base damage, +15 radius", "add": { "damage": 75, "radius": 15 } }
+      ] },
+    { "id": "weighing", "patron": "Anubis", "name": "Weighing of the Heart", "type": "judgement",
+      "cost": 30, "radius": 110, "damage": 80, "executeBelow": 0.35, "bossPercent": 0.12, "unlockCost": 10,
+      "desc": "Anubis judges an area: non-bosses below {executeBelow%} HP die, others take {damage} base damage, bosses lose {bossPercent%} max HP. Radius {radius}.",
+      "ranks": [
+        { "cost": 15, "desc": "Executes below +10% more HP", "add": { "executeBelow": 0.1 } },
+        { "cost": 25, "desc": "+6% boss max HP, +20 radius", "add": { "bossPercent": 0.06, "radius": 20 } }
+      ] }
+  ]
+}

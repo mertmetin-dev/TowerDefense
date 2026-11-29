@@ -1,0 +1,40 @@
+{
+  "startGold": 10,
+  "startLives": 20,
+  "baseIncome": 5,
+  "interestPer": 10,
+  "interestCap": 3,
+  "shopSize": 5,
+  "rerollCost": 2,
+  "xpCost": 4,
+  "xpPerBuy": 4,
+  "xpPerWave": 2,
+  "benchSize": 6,
+  "levels": [
+    { "maxUnits": 3, "xpToNext": 2 },
+    { "maxUnits": 4, "xpToNext": 6 },
+    { "maxUnits": 5, "xpToNext": 10 },
+    { "maxUnits": 6, "xpToNext": 20 },
+    { "maxUnits": 7, "xpToNext": 32 },
+    { "maxUnits": 8, "xpToNext": null }
+  ],
+  "tierOdds": [
+    [100, 0, 0, 0, 0],
+    [75, 25, 0, 0, 0],
+    [45, 33, 12, 5, 5],
+    [30, 30, 20, 12, 8],
+    [15, 23, 25, 20, 17],
+    [10, 15, 20, 25, 30]
+  ],
+  "starDamageMult": [1, 1.8, 3.24],
+  "manaPerAttack": 10,
+  "hpScalePerWave": 0.4,
+  "endlessRampFrom": 0,
+  "endlessRamp": 1.05,
+  "bossRamp": 1.4,
+  "powerRampShare": 0.5,
+  "chainDamageFactor": 0.7,
+  "minDamageFraction": 0.2,
+  "blessingEveryWaves": 10,
+  "blessingChoices": 3
+}

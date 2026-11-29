@@ -1,0 +1,33 @@
+{
+  "slots": 3,
+  "inventorySize": 8,
+  "forge": {
+    "god": "Hephaestus",
+    "name": "Hephaestus' Forge",
+    "offerSize": 5,
+    "componentCost": 4,
+    "completedCost": 10,
+    "componentSell": 2,
+    "completedSell": 5,
+    "completedChance": 0.2,
+    "rerollCost": 2
+  },
+  "components": [
+    { "id": "bronzeBlade", "name": "Bronze Blade", "icon": "blade", "color": "#e0734f", "stats": { "damage": 0.1 } },
+    { "id": "swiftFeather", "name": "Swift Feather", "icon": "feather", "color": "#7cc7ff", "stats": { "attackSpeed": 0.1 } },
+    { "id": "ambrosiaVial", "name": "Ambrosia Vial", "icon": "vial", "color": "#b48cff", "stats": { "manaGain": 0.15 } },
+    { "id": "seerEye", "name": "Seer's Eye", "icon": "eye", "color": "#6fdc9f", "stats": { "range": 0.1 } }
+  ],
+  "recipes": [
+    { "id": "titanCleaver", "name": "Titan's Cleaver", "from": ["bronzeBlade", "bronzeBlade"], "stats": { "damage": 0.45 } },
+    { "id": "wingedSandals", "name": "Winged Sandals", "from": ["swiftFeather", "swiftFeather"], "stats": { "attackSpeed": 0.45 } },
+    { "id": "ambrosiaCup", "name": "Cup of Ambrosia", "from": ["ambrosiaVial", "ambrosiaVial"], "stats": { "manaGain": 0.6 } },
+    { "id": "argusEye", "name": "Eye of Argus", "from": ["seerEye", "seerEye"], "stats": { "range": 0.35 } },
+    { "id": "aresSpear", "name": "Spear of Ares", "from": ["bronzeBlade", "swiftFeather"], "stats": { "damage": 0.15, "attackSpeed": 0.15 } },
+    { "id": "thunderSigil", "name": "Thunder Sigil", "from": ["bronzeBlade", "ambrosiaVial"], "stats": { "damage": 0.15, "manaGain": 0.2 } },
+    { "id": "huntressBow", "name": "Huntress Bow", "from": ["bronzeBlade", "seerEye"], "stats": { "damage": 0.15, "range": 0.15 } },
+    { "id": "hermesLyre", "name": "Lyre of Hermes", "from": ["swiftFeather", "ambrosiaVial"], "stats": { "attackSpeed": 0.15, "manaGain": 0.2 } },
+    { "id": "falconHood", "name": "Falcon Hood", "from": ["swiftFeather", "seerEye"], "stats": { "attackSpeed": 0.15, "range": 0.15 } },
+    { "id": "oracleLaurel", "name": "Oracle's Laurel", "from": ["ambrosiaVial", "seerEye"], "stats": { "manaGain": 0.2, "range": 0.15 } }
+  ]
+}

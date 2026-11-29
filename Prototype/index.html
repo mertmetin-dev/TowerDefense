@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pantheon TD Prototype</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/build/three.module.min.js" } }
+  </script>
+</head>
+<body data-phase="prep">
+  <!-- Full-page layout: the 3D view fills the window, panels float over its edges. -->
+  <div id="stage"><canvas id="board"></canvas></div>
+
+  <header id="hud">
+    <span class="stat" data-icon="lives" title="Lives">Lives <b id="lives"></b></span>
+    <span class="stat" id="goldStat" data-icon="gold">Gold <b id="gold"></b><span id="income"></span></span>
+    <span class="stat" id="levelStat" data-icon="level">Lv <b id="level"></b></span>
+    <span class="stat" data-icon="wave" title="Wave">Wave <b id="wave"></b></span>
+    <span class="stat" data-icon="units" title="Units on the board / allowed at this level">Units <b id="units"></b></span>
+    <span class="stat" data-icon="devotion" title="Devotion: kills fill it, your patron power spends it">Devotion <b id="devotion"></b></span>
+    <button id="speed" class="small">1x</button>
+  </header>
+
+  <aside id="left">
+    <h3>Synergies</h3>
+    <section id="traits"></section>
+  </aside>
+
+  <aside id="right">
+    <section id="info"></section>
+    <section id="stashBox">
+      <h3>Items</h3>
+      <div id="stash"></div>
+    </section>
+    <section class="prep-only">
+      <div id="benchBox">
+        <h3>Bench</h3>
+        <div id="bench"></div>
+      </div>
+      <h3>Next wave</h3>
+      <div id="encounters"></div>
+    </section>
+    <section id="damageBox" hidden>
+      <h3 id="damageTitle">Damage</h3>
+      <div id="damage"></div>
+    </section>
+  </aside>
+
+  <footer id="dock">
+    <section id="abilities"></section>
+    <section id="prep" class="prep-only">
+      <div id="shop"></div>
+      <div id="actions">
+        <button id="reroll"></button>
+        <button id="buyXp"></button>
+        <button id="sell"></button>
+        <button id="startWave" class="primary"></button>
+      </div>
+    </section>
+    <div id="sellZone">Drop here to sell</div>
+    <div id="credits">
+      3D models: KayKit by Kay Lousberg (CC0), Kenney (CC0), Broken Stone Column and Glowing Rune Stone by
+      <a href="https://polyfork.dev" target="_blank" rel="noopener">Polyfork</a> (CC BY 4.0).
+      <a href="assets/models/CREDITS.md" target="_blank">Credits</a> · three.js
+    </div>
+  </footer>
+
+  <div id="tooltip" hidden></div>
+  <div id="modal" hidden></div>
+  <div id="toast"></div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
