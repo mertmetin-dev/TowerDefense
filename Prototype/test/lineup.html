@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <base href="../">
   <title>Pantheon TD: character lineup</title>
-  <!-- Dev page: every unit's portrait (as the UI shows it) and its 3D figure. Serve Prototype/ and open /test/lineup.html. -->
+  <!-- Dev page: every unit's portrait (as the UI shows it) and its 3D figure. Serve Prototype/ and open /test/lineup.html.
+       ?pets shows the companion pets instead, still and mid-stride. -->
   <script type="importmap">
     { "imports": { "three": "./vendor/three/build/three.module.min.js" } }
   </script>
@@ -27,6 +28,7 @@
     import { Game } from './src/game.js';
     import { Renderer3D } from './src/render3d.js';
     import { FIGURE_BUILDERS } from './src/figures.js';
+    import { PETS, PET_BUILDERS, Pet } from './src/pets.js';
 
     const FILES = ['config', 'map', 'units', 'traits', 'enemies', 'waves', 'blessings', 'meta', 'powers', 'items'];
     const data = Object.fromEntries(await Promise.all(FILES.map(async (n) => [n, await (await fetch(`data/${n}.json`)).json()])));
@@ -39,6 +41,17 @@
 
     renderer.onPortraits = (portraits) => {
       const box = document.getElementById('icons');
+      if (params.has('pets')) {
+        for (const pet of PETS) {
+          const fig = document.createElement('figure');
+          fig.style.setProperty('--tier', '#f0b030');
+          fig.innerHTML = `<img src="${portraits[`pet:${pet.id}`]}"><figcaption>${pet.name}</figcaption>`;
+          box.appendChild(fig);
+        }
+        drawPets();
+        document.body.dataset.ready = '1';
+        return;
+      }
       for (const def of units) {
         const fig = document.createElement('figure');
         fig.style.setProperty('--tier', TIER[def.tier - 1]);
@@ -48,6 +61,44 @@
       drawLineup();
       document.body.dataset.ready = '1';
     };
+
+    // Each pet three times: standing, mid-stride and mid-trick, seen close up.
+    function drawPets() {
+      const canvas = document.getElementById('stage');
+      const gl = new THREE.WebGLRenderer({ canvas, antialias: true });
+      gl.setSize(1500, 760, false);
+      gl.setClearColor(0x3a3448);
+      const scene = new THREE.Scene();
+      scene.add(new THREE.AmbientLight(0xffffff, 1.55));
+      const sun = new THREE.DirectionalLight(0xfff2dd, 2.0);
+      sun.position.set(6, 12, 8);
+      scene.add(sun);
+      PETS.forEach((def, row) => {
+        [0, 1, 2].forEach((col) => {
+          const at = new THREE.Vector3(col * 1.5 - 1.5, 0, row * 1.6 - 1.6);
+          const pet = new Pet(def.id, scene, { toWorld: () => at.clone(), bounds: { x0: 0, y0: 0, x1: 1, y1: 1 }, obstacles: [] });
+          pet.root.scale.setScalar(1);
+          pet.heading = Number(params.get('yaw') || 0.6);
+          pet.target = null;
+          pet.rest = 99;
+          if (col === 1) {
+            pet.target = { x: 1e4 * Math.sin(pet.heading), y: 1e4 * Math.cos(pet.heading) };
+            pet.update(0.07);
+            pet.pos = { x: 0, y: 0 };
+          }
+          if (col === 2) {
+            pet.trick = { kind: def.id, t: 0, dur: 1.6 };
+            pet.update(0.75);
+          }
+          if (col !== 1) pet.update(0);
+          pet.place();
+        });
+      });
+      const camera = new THREE.PerspectiveCamera(30, 1500 / 760, 0.1, 100);
+      camera.position.set(0, 4, 7.5);
+      camera.lookAt(0, 0.3, 0);
+      gl.render(scene, camera);
+    }
 
     // The figures as they stand on the board, one row per pantheon.
     function drawLineup() {

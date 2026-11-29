@@ -48,7 +48,7 @@ function panelInsets() {
 async function createView() {
   if (!new URLSearchParams(location.search).has('2d')) {
     try {
-      const { Renderer3D } = await import('./render3d.js');
+      const { Renderer3D, PETS } = await import('./render3d.js');
       // Phones held sideways see the map from the west, so its long side runs across the screen.
       const renderer = new Renderer3D(game, canvas, { insets: panelInsets, yaw: () => (layout() === 'landscape' ? -Math.PI / 2 : 0) });
       window.renderer3d = renderer; // for tweaking from the console
@@ -59,6 +59,8 @@ async function createView() {
         mapPoint: (event) => renderer.mapPoint(event),
         slotAt: (event) => renderer.slotAt(event),
         portrait: (id) => renderer.portraits[id] || null,
+        pets: PETS,
+        pet: (id) => renderer.setPet(id),
         layout,
       });
       renderer.onPortraits = () => {

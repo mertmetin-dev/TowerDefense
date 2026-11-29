@@ -6,6 +6,9 @@ import { Effects } from './fx.js';
 import { GOD_BUILDERS } from './gods.js';
 import { UNIT_LOOKS, HERO_MODELS, heroModel } from './heroes.js';
 import { FIGURE_BUILDERS } from './figures.js';
+import { Pet, PETS, PET_BUILDERS } from './pets.js';
+
+export { PETS }; // the Temple's companion choices
 
 // Item gems (see buildItemGems).
 const ITEM_GEM = new THREE.OctahedronGeometry(0.11);
@@ -74,6 +77,7 @@ export class Renderer3D {
     this.lastPhase = game.phase;
     this.clock = 0;
     this.center = { x: game.map.width / 2, y: game.map.height / 2 };
+    this.pet = null; // the companion chosen in the Temple, purely visual
 
     this.scene.add(new THREE.AmbientLight(0xffffff, 1.55));
     const sun = new THREE.DirectionalLight(0xfff2dd, 2.0);
@@ -380,6 +384,27 @@ export class Renderer3D {
     ];
   }
 
+  // The companion pet (an id from PETS, or null for none). It roams the playfield around the altars and decor.
+  setPet(id) {
+    if (this.pet?.id === id) return;
+    this.pet?.dispose();
+    this.pet = null;
+    if (!PET_BUILDERS[id]) return;
+    const { width, height, padRadius } = this.game.map;
+    const obstacles = [
+      ...this.game.map.pads.map(([x, y]) => ({ x, y, r: padRadius + 16 })),
+      { x: 28, y: 92, r: 30 }, // pine
+      { x: 250, y: 14, r: 26 }, // rock
+      { x: 30, y: 520, r: 30 }, // palm
+      { x: 525, y: 395, r: 26 }, // broken column
+    ];
+    this.pet = new Pet(id, this.world, {
+      toWorld: (x, y, h) => this.toWorld(x, y, h),
+      bounds: { x0: 18, y0: 18, x1: width - 18, y1: height - 18 },
+      obstacles,
+    });
+  }
+
   addProps() {
     for (const [name, x, y, s, ry, tint] of this.propSpots) {
       const m = this.assets.instance(`prop:${name}:${tint}`, name, {
@@ -610,6 +635,20 @@ export class Renderer3D {
       camera.lookAt(center);
       renderer.render(scene, camera);
       this.portraits[def.id] = canvas.toDataURL('image/png');
+      scene.remove(holder);
+    }
+    // Pets: the whole creature in a three-quarter view.
+    for (const pet of PETS) {
+      const holder = new THREE.Group();
+      holder.rotation.y = -0.55;
+      scene.add(holder);
+      PET_BUILDERS[pet.id](holder);
+      center.set(0, 0.6, 0);
+      const dist = (0.6 / Math.tan(THREE.MathUtils.degToRad(14))) * 1.05;
+      camera.position.set(dist * 0.2, center.y + dist * 0.25, dist * 0.95);
+      camera.lookAt(center);
+      renderer.render(scene, camera);
+      this.portraits[`pet:${pet.id}`] = canvas.toDataURL('image/png');
       scene.remove(holder);
     }
     renderer.dispose();
@@ -1095,6 +1134,7 @@ export class Renderer3D {
         if (unitView.kind === 'hero') unitView.animator.once('Cheering', 0.15);
         if (unitView.kind === 'god') unitView.anim = unitView.animDur = 0.8;
       }
+      this.pet?.cheer();
     }
     this.lastPhase = game.phase;
 
@@ -1102,6 +1142,7 @@ export class Renderer3D {
     this.syncEnemies(simDt);
     this.updateOverlays(view);
     this.fx.update(simDt);
+    this.pet?.update(dt);
     if (this.riftCore) this.riftCore.material.opacity = 0.6 + Math.sin(this.clock * 3) * 0.15;
     this.renderer.render(this.scene, this.camera);
   }

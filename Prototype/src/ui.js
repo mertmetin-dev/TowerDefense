@@ -31,6 +31,8 @@ export class UI {
     this.slotAt = options.slotAt || null;
     this.portrait = options.portrait || (() => null); // unit id -> image URL, once the 3D view has made them
     this.layout = options.layout || (() => 'desktop'); // 'desktop' | 'portrait' | 'landscape' (phones)
+    this.pets = options.pets || []; // companions to pick from in the Temple ({ id, pantheon, name, desc })
+    this.showPet = options.pet || (() => {}); // puts the chosen companion on the map (3D view only)
     this.touch = window.matchMedia('(hover: none)').matches; // no mouse: long-press tooltips, no key hints
     this.tipTouch = false; // the tooltip was opened by touch (stays until the next tap)
     this.suppressClickUntil = 0; // a long press shows a tooltip instead of clicking
@@ -49,6 +51,7 @@ export class UI {
     this.abilityKey = null;
     this.toastTimer = null;
 
+    this.showPet(meta.state.pet);
     this.decorateHud();
     this.bindInput();
     this.bindPanels();
@@ -1085,6 +1088,8 @@ export class UI {
     const boons = meta.startOptions();
     if (this.loadout.boon && !boons.some((boon) => boon.id === this.loadout.boon)) this.loadout.boon = null;
 
+    if (this.pets.length) this.renderPetChoice(panel, rerender);
+
     panel.append(this.make('h3', '', 'Loadout: patron power'));
     for (const power of powers) {
       const preview = game.buildPower({ id: power.id, rank: meta.powerRank(power.id) });
@@ -1145,6 +1150,7 @@ export class UI {
     wipe.addEventListener('click', () => {
       if (this.resetArmed) {
         meta.wipe();
+        this.showPet(null);
         this.loadout = { power: null, boon: null };
         this.lastEarned = null;
       }
@@ -1152,6 +1158,32 @@ export class UI {
       rerender();
     });
     panel.append(wipe);
+  }
+
+  // A companion that roams the map. Only for company: it never touches the game.
+  renderPetChoice(panel, rerender) {
+    const meta = this.meta;
+    panel.append(this.make('h3', '', 'Companion'));
+    const row = this.make('div', 'pet-choice');
+    for (const pet of [...this.pets, { id: null, name: 'None' }]) {
+      const button = this.make('button', `pet ${meta.state.pet === pet.id ? 'selected' : ''}`);
+      const url = pet.id && this.portrait(`pet:${pet.id}`);
+      const color = pet.pantheon ? this.game.traitDefs[pet.pantheon].color : '#666';
+      const art = url
+        ? `<img class="portrait large" src="${url}" alt="" style="--pantheon:${color}">`
+        : `<span class="portrait large placeholder" style="--pantheon:${color}">${pet.id ? pet.name[0] : '-'}</span>`;
+      button.innerHTML = `${art}<b>${pet.name}</b>`;
+      if (pet.desc) button.title = pet.desc;
+      button.addEventListener('click', () => {
+        meta.setPet(pet.id);
+        this.showPet(pet.id);
+        rerender();
+      });
+      row.append(button);
+    }
+    panel.append(row);
+    const chosen = this.pets.find((pet) => pet.id === meta.state.pet);
+    panel.append(this.make('p', 'muted', chosen ? chosen.desc : 'Pick a friend to roam the map. Just for company.'));
   }
 
   renderPowerUpgrade(power, rerender) {

@@ -819,3 +819,10 @@ img { -webkit-user-drag: none; }
   #startWave { gap: 0; }
   #startWave .boss-note { font-size: 10px; }
 }
+
+/* Temple: companion pet picker. */
+.pet-choice { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pet-choice .pet { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; font-size: 12px; }
+.pet-choice .pet b { font-weight: 600; line-height: 1.15; }
+.pet-choice .pet.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.pet-choice .portrait.large { width: 100%; height: auto; aspect-ratio: 1; max-width: 84px; }

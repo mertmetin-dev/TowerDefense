@@ -12,8 +12,14 @@ export class Meta {
   }
 
   // powers: { powerId: rank } for unlocked patron powers (rank 0 = unlocked, no upgrades yet).
+  // pet: the companion picked in the Temple (null until one is chosen); only the 3D view uses it.
   defaultState() {
-    return { favor: 0, unlocked: [], powers: this.freePowers(), runs: 0, wins: 0, bestWave: 0 };
+    return { favor: 0, unlocked: [], powers: this.freePowers(), runs: 0, wins: 0, bestWave: 0, pet: null };
+  }
+
+  setPet(petId) {
+    this.state.pet = petId;
+    this.save();
   }
 
   // Powers with no unlock cost are always available, so the first run already has one.

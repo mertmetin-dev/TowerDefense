@@ -40,7 +40,8 @@ Its win rate is a rough difficulty baseline; a player using synergies should do 
 - `src/render3d.js` 3D view: island map, units on altars, enemies, overlays, picking; reads game state
 - `src/heroes.js` board look of tier 1-4 units: KayKit bodies with each unit's own headgear, weapons and colours
 - `src/gods.js`, `src/figures.js` hand-built chibi figures: the tier 5 gods on the board, and every unit's portrait (shop, synergy and info icons)
-- `test/lineup.html` every unit's portrait and board figure side by side (`?figures` shows the hand-built figures instead)
+- `src/pets.js` companion pets picked in the Temple (Gryphon cub, Ratatoskr, Bastet's kitten): wander the map, purely visual
+- `test/lineup.html` every unit's portrait and board figure side by side (`?figures` shows the hand-built figures, `?pets` the pets)
   and the `effect` / `ability` events, never changes rules
 - `src/models.js` model loading, toon materials, outlines, animation helper
 - `src/fx.js` toon effects (lightning, rings, puffs, projectiles...), `src/gods.js` hand-built Zeus, Thor, Anubis
