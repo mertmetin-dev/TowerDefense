@@ -5,6 +5,8 @@ import { clone as cloneSkinned } from '../vendor/three/examples/jsm/utils/Skelet
 import { mergeGeometries } from '../vendor/three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const INK = 0x1b1424;
+// Ink line width of loaded characters (heroes, gods, enemies), in model units.
+export const OUTLINE_WIDTH = 0.032;
 
 // Three-step toon ramp.
 export const ramp = new THREE.DataTexture(
@@ -96,17 +98,23 @@ export function toonify(root, { outline = 0, tint = null } = {}) {
       mesh.material = new THREE.MeshBasicMaterial({ color: 0xff8a4d });
       continue;
     }
-    const color = old.color ? old.color.clone() : new THREE.Color(0xffffff);
-    const tinted = tints.find((t) => !t.match || t.match.test(mesh.name));
-    if (tinted && !old.map) color.lerp(new THREE.Color(tinted.color), tinted.amount);
-    mesh.material = new THREE.MeshToonMaterial({
-      color,
-      map: old.map || null,
-      vertexColors: Boolean(mesh.geometry.attributes.color),
-      gradientMap: ramp,
-    });
-    if (tinted && old.map) recolor(mesh.material, tinted.color, tinted.amount);
-    if (!outline) continue;
+    if (old.emissive && old.emissive.getHex() !== 0) {
+      // Glowing parts (Zeus's bolt) stay unlit and full bright, outline kept.
+      mesh.material = new THREE.MeshBasicMaterial({ color: old.emissive.clone() });
+    } else {
+      const color = old.color ? old.color.clone() : new THREE.Color(0xffffff);
+      const tinted = tints.find((t) => !t.match || t.match.test(mesh.name));
+      if (tinted && !old.map) color.lerp(new THREE.Color(tinted.color), tinted.amount);
+      mesh.material = new THREE.MeshToonMaterial({
+        color,
+        map: old.map || null,
+        vertexColors: Boolean(mesh.geometry.attributes.color),
+        gradientMap: ramp,
+      });
+      if (tinted && old.map) recolor(mesh.material, tinted.color, tinted.amount);
+    }
+    // Small face pieces opt out in the model file (glTF extras: noOutline), their hull would ring the face.
+    if (!outline || mesh.userData.noOutline) continue;
     const edge = mesh.isSkinnedMesh
       ? new THREE.SkinnedMesh(mesh.geometry, outlineMaterial(outline))
       : new THREE.Mesh(mesh.geometry, outlineMaterial(outline));

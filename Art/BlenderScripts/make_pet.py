@@ -1,0 +1,45 @@
+# Builds, exports and frames one pet. Set PET ('Gryphon', 'Ratatoskr', 'Kitten') before exec.
+# Writes Art/Pets/<PET>.glb and the game's assets/models/Pet<PET>.gltf.json, and saves Art/Characters.blend.
+import bpy, math, os, subprocess, contextlib, io
+D = "/Users/mertmetin/Claude/TowerDefense/Art/BlenderScripts/"
+ART = "/Users/mertmetin/Claude/TowerDefense/Art/"
+exec(open(D + "zeus_lib.py").read())
+SCENE = COLL = 'Pet' + PET
+if SCENE not in bpy.data.scenes:
+    bpy.data.scenes.new(SCENE)
+bpy.context.window.scene = bpy.data.scenes[SCENE]
+zcoll()
+exec(open(D + "pets_build.py").read())
+build_all()
+OBJS = [o for o in zcoll().objects if o.type == 'MESH']
+for o in zcoll().objects:
+    if 'bone' in o:
+        del o['bone']
+    if o.name.startswith(NO_OUTLINE):
+        o['noOutline'] = True
+os.makedirs(ART + "Pets", exist_ok=True)
+OUT = ART + "Pets/" + PET + ".glb"
+GAME = "/Users/mertmetin/Claude/TowerDefense/Prototype/assets/models/Pet" + PET + ".gltf.json"
+bpy.ops.object.select_all(action='DESELECT')
+for o in zcoll().objects:
+    o.hide_set(False)
+    o.select_set(True)
+with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+    bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, use_active_scene=True,
+                              export_animations=False, export_yup=True, export_apply=True, export_extras=True)
+conv = subprocess.run(['python3', D + 'glb2gltfjson.py', OUT, GAME], capture_output=True, text=True)
+with contextlib.redirect_stdout(io.StringIO()):
+    bpy.ops.wm.save_as_mainfile(filepath=ART + "Characters.blend")
+bpy.ops.object.select_all(action='DESELECT')
+dg = bpy.context.evaluated_depsgraph_get()
+TRIS = 0
+for o in OBJS:
+    me = o.evaluated_get(dg).to_mesh()
+    TRIS += sum(len(p.vertices) - 2 for p in me.polygons)
+view(rot=(math.radians(75), 0, math.radians(globals().get('YAW', -35))), dist=globals().get('DIST', 2.2), loc=(0, 0, 0.5))
+for win in bpy.context.window_manager.windows:
+    for area in win.screen.areas:
+        if area.type == 'VIEW_3D':
+            area.spaces.active.overlay.show_extras = False
+result = {"tris": TRIS, "parts": len(OBJS), "glb_kb": round(os.path.getsize(OUT) / 1024),
+          "conv": conv.stdout.strip() or conv.stderr.strip()}

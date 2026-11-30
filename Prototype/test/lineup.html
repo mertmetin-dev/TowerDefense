@@ -27,8 +27,7 @@
     import * as THREE from 'three';
     import { Game } from './src/game.js';
     import { Renderer3D } from './src/render3d.js';
-    import { FIGURE_BUILDERS } from './src/figures.js';
-    import { PETS, PET_BUILDERS, Pet } from './src/pets.js';
+    import { PETS, Pet } from './src/pets.js';
 
     const FILES = ['config', 'map', 'units', 'traits', 'enemies', 'waves', 'blessings', 'meta', 'powers', 'items'];
     const data = Object.fromEntries(await Promise.all(FILES.map(async (n) => [n, await (await fetch(`data/${n}.json`)).json()])));
@@ -76,7 +75,7 @@
       PETS.forEach((def, row) => {
         [0, 1, 2].forEach((col) => {
           const at = new THREE.Vector3(col * 1.5 - 1.5, 0, row * 1.6 - 1.6);
-          const pet = new Pet(def.id, scene, { toWorld: () => at.clone(), bounds: { x0: 0, y0: 0, x1: 1, y1: 1 }, obstacles: [] });
+          const pet = new Pet(def.id, scene, { assets: renderer.assets, toWorld: () => at.clone(), bounds: { x0: 0, y0: 0, x1: 1, y1: 1 }, obstacles: [] });
           pet.root.scale.setScalar(1);
           pet.heading = Number(params.get('yaw') || 0.6);
           pet.target = null;
@@ -116,10 +115,10 @@
         holder.position.set((i % 6) * 1.6 - 4, 0, Math.floor(i / 6) * 1.7 - 1.7);
         holder.rotation.y = Number(params.get('yaw') || 0.35);
         scene.add(holder);
-        // ?figures shows the hand-built figures the portraits come from; otherwise the board models.
+        // ?figures shows the models as posed for the portraits; otherwise as on the board.
         if (params.has('figures')) {
           holder.scale.setScalar(0.6);
-          FIGURE_BUILDERS[def.id](holder);
+          renderer.posedModel(holder, def);
         } else {
           const body = renderer.buildUnitBody(def, 1, holder);
           if (body.animator) body.animator.mixer.update(Number(params.get('t') || 0.4));

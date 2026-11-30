@@ -1,12 +1,10 @@
 // Three.js view of the game: an island map, units on altars, skeleton enemies and toon effects.
 // Reads game state and listens to game events; never changes the rules.
 import * as THREE from 'three';
-import { Assets, Animator, add, toon, basic } from './models.js';
+import { Assets, Animator, add, toon, basic, OUTLINE_WIDTH } from './models.js';
 import { Effects } from './fx.js';
-import { GOD_BUILDERS } from './gods.js';
 import { UNIT_LOOKS, HERO_MODELS, heroModel } from './heroes.js';
-import { FIGURE_BUILDERS } from './figures.js';
-import { Pet, PETS, PET_BUILDERS } from './pets.js';
+import { Pet, PETS, PET_MODELS, petModel } from './pets.js';
 
 export { PETS }; // the Temple's companion choices
 
@@ -34,11 +32,11 @@ const ENEMY_LOOKS = {
 };
 const MODEL_NAMES = [
   ...HERO_MODELS,
+  ...PET_MODELS,
   'Skeleton_Minion', 'Skeleton_Mage', 'Skeleton_Rogue', 'Skeleton_Warrior',
   'pillar-obelisk', 'broken-stone-column-c91287', 'glowing-rune-stone-5a5558',
 ];
 const HERO_SCALE = 0.85;
-const GOD_SCALE = 0.6;
 const ALTAR_TOP = 0.36;
 const BENCH_TOP = 0.2;
 const BENCH_ROW_Y = 86; // map units below the map's bottom edge
@@ -78,6 +76,7 @@ export class Renderer3D {
     this.clock = 0;
     this.center = { x: game.map.width / 2, y: game.map.height / 2 };
     this.pet = null; // the companion chosen in the Temple, purely visual
+    this.petId = null;
 
     this.scene.add(new THREE.AmbientLight(0xffffff, 1.55));
     const sun = new THREE.DirectionalLight(0xfff2dd, 2.0);
@@ -385,11 +384,13 @@ export class Renderer3D {
   }
 
   // The companion pet (an id from PETS, or null for none). It roams the playfield around the altars and decor.
+  // Before the models load it only remembers the choice; loadAssets places the pet once they're in.
   setPet(id) {
+    this.petId = id;
     if (this.pet?.id === id) return;
     this.pet?.dispose();
     this.pet = null;
-    if (!PET_BUILDERS[id]) return;
+    if (!this.assets.ready || !PETS.some((pet) => pet.id === id)) return;
     const { width, height, padRadius } = this.game.map;
     const obstacles = [
       ...this.game.map.pads.map(([x, y]) => ({ x, y, r: padRadius + 16 })),
@@ -399,6 +400,7 @@ export class Renderer3D {
       { x: 525, y: 395, r: 26 }, // broken column
     ];
     this.pet = new Pet(id, this.world, {
+      assets: this.assets,
       toWorld: (x, y, h) => this.toWorld(x, y, h),
       bounds: { x0: 18, y0: 18, x1: width - 18, y1: height - 18 },
       obstacles,
@@ -516,6 +518,7 @@ export class Renderer3D {
       .then(() => {
         note.remove();
         this.addProps();
+        this.setPet(this.petId);
         this.makePortraits();
         // Rebuild placeholders with the real models.
         for (const view of this.unitViews.values()) this.disposeUnitView(view);
@@ -563,7 +566,7 @@ export class Renderer3D {
     view.haste = haste;
 
     view.stars = this.textSprite('★'.repeat(unit.star), '#ffd76a', 0.5);
-    view.stars.position.y = (view.kind === 'god' ? 1.65 : 1.55) * starScale;
+    view.stars.position.y = 1.55 * starScale * ((view.look && view.look.scale) || 1);
     root.add(view.stars);
     view.label = this.textSprite(def.name, '#ffffff', 0.32);
     view.label.position.set(0, -0.05, 0.75);
@@ -582,21 +585,13 @@ export class Renderer3D {
     return view;
   }
 
-  // The unit's figure under `parent`: a hand-built god, a KayKit hero, or a simple token before models load.
+  // The unit's figure under `parent`: its model on the KayKit rig, or a simple token before models load.
   buildUnitBody(def, starScale, parent) {
     const pantheon = hex(this.game.traitDefs[def.pantheon].color);
-    const god = GOD_BUILDERS[def.id];
     const look = UNIT_LOOKS[def.id];
-    if (god) {
-      const holder = new THREE.Group();
-      holder.scale.setScalar(GOD_SCALE * starScale);
-      parent.add(holder);
-      const parts = god(holder);
-      return { kind: 'god', body: parts.body, weapon: parts.weapon, muzzleLocal: parts.muzzle, holder };
-    }
     if (look && this.assets.ready) {
-      const { model } = heroModel(this.assets, def, pantheon);
-      model.scale.multiplyScalar(HERO_SCALE * starScale);
+      const { model } = heroModel(this.assets, def);
+      model.scale.multiplyScalar(HERO_SCALE * starScale * (look.scale || 1));
       parent.add(model);
       const animator = new Animator(model, this.assets);
       animator.loop('Idle_A', 0);
@@ -607,7 +602,7 @@ export class Renderer3D {
     return { kind: 'token' };
   }
 
-  // Head-and-shoulders pictures of every unit for the UI, rendered once from the hand-built figures (figures.js).
+  // Head-and-shoulders pictures of every unit for the UI, rendered once from the unit models in their idle pose.
   // Uses a small second renderer so the main canvas is never disturbed.
   makePortraits() {
     const size = 160;
@@ -624,8 +619,11 @@ export class Renderer3D {
     for (const def of this.game.data.units) {
       const holder = new THREE.Group();
       scene.add(holder);
-      FIGURE_BUILDERS[def.id](holder);
-      // Frame the head and shoulders: every figure is built to the same proportions (head centre at 1.64),
+      if (!this.posedModel(holder, def)) {
+        scene.remove(holder);
+        continue;
+      }
+      // Frame the head and shoulders: every model is posed to the same proportions (head centre at 1.64),
       // so tall spears, crowns and sun discs don't shrink the face.
       const top = 2.55;
       const bottom = 0.98;
@@ -638,11 +636,11 @@ export class Renderer3D {
       scene.remove(holder);
     }
     // Pets: the whole creature in a three-quarter view.
-    for (const pet of PETS) {
+    for (const pet of this.assets.ready ? PETS : []) {
       const holder = new THREE.Group();
       holder.rotation.y = -0.55;
       scene.add(holder);
-      PET_BUILDERS[pet.id](holder);
+      holder.add(petModel(this.assets, pet.id).model);
       center.set(0, 0.6, 0);
       const dist = (0.6 / Math.tan(THREE.MathUtils.degToRad(14))) * 1.05;
       camera.position.set(dist * 0.2, center.y + dist * 0.25, dist * 0.95);
@@ -654,6 +652,20 @@ export class Renderer3D {
     renderer.dispose();
     renderer.forceContextLoss();
     if (this.onPortraits) this.onPortraits(this.portraits);
+  }
+
+  // A unit's model in its idle pose, scaled so its head centre is at 1.64 (the portrait frame).
+  // False when the models aren't loaded.
+  posedModel(holder, def) {
+    if (!this.assets.ready || !UNIT_LOOKS[def.id]) return false;
+    const { model } = heroModel(this.assets, def);
+    model.scale.multiplyScalar(1.64 / 1.31);
+    holder.add(model);
+    const animator = new Animator(model, this.assets);
+    animator.loop('Idle_A', 0);
+    animator.update(0.4);
+    holder.updateMatrixWorld(true);
+    return true;
   }
 
   disposeUnitView(view) {
@@ -701,7 +713,6 @@ export class Renderer3D {
         view.root.scale.setScalar(Math.max(0.001, easeBack(k)));
       }
       if (view.kind === 'hero') view.animator.update(dt * (wave ? speed : 1));
-      if (view.kind === 'god') this.animateGod(view, dt * (wave ? speed : 1));
 
       const itemsKey = view.unit.items.join();
       if (view.itemsKey !== itemsKey) this.buildItemGems(view);
@@ -745,36 +756,7 @@ export class Renderer3D {
     });
   }
 
-  animateGod(view, dt) {
-    const bob = Math.sin(this.clock * 2.2 + view.def.id.length) * 0.035;
-    let y = bob;
-    let sy = 1;
-    let sxz = 1;
-    let ry = 0;
-    if (view.anim > 0) {
-      view.anim -= dt;
-      const k = 1 - Math.max(0, view.anim) / view.animDur;
-      const s = Math.sin(k * Math.PI);
-      if (view.def.id === 'zeus') {
-        sy = 1 + 0.2 * s;
-        sxz = 1 - 0.08 * s;
-      } else if (view.def.id === 'thor') {
-        y += k < 0.85 ? Math.sin((k / 0.85) * Math.PI) * 0.9 : 0;
-        view.weapon.rotation.z = -s * 2.2;
-      } else {
-        y += s * 0.25;
-        ry = easeOut(k) * Math.PI * 2;
-      }
-    } else if (view.def.id === 'thor') {
-      view.weapon.rotation.z = 0;
-    }
-    view.body.position.y = y;
-    view.body.scale.set(sxz, sy, sxz);
-    view.body.rotation.y = ry;
-  }
-
   muzzle(view) {
-    if (view.kind === 'god') return view.holder.localToWorld(view.muzzleLocal.clone());
     return view.root.position.clone().add(new THREE.Vector3(0, 0.85, 0));
   }
 
@@ -782,8 +764,6 @@ export class Renderer3D {
     view.yaw = Math.atan2(target.x - view.root.position.x, target.z - view.root.position.z);
     if (view.kind === 'hero') {
       view.animator.once(cast ? 'Ranged_Magic_Spellcasting' : view.look.attack, 0.08, cast ? 1.6 : 1.5);
-    } else if (view.kind === 'god') {
-      view.anim = view.animDur = cast ? 0.7 : 0.35;
     }
   }
 
@@ -796,7 +776,7 @@ export class Renderer3D {
     const view = { uid: enemy.uid, enemy, look, root, state: 'alive', timer: 0, stunned: false };
     if (this.assets.ready) {
       const body = look.bodies[enemy.uid % look.bodies.length];
-      const outline = look.outline === undefined ? 0.045 : look.outline;
+      const outline = look.outline === undefined ? OUTLINE_WIDTH : look.outline;
       const model = this.assets.instance(`enemy:${enemy.def.id}:${body}`, body, {
         merge: true,
         outline,
@@ -1132,7 +1112,6 @@ export class Renderer3D {
     if (this.lastPhase === 'wave' && game.phase !== 'wave' && game.result !== 'lose') {
       for (const unitView of this.unitViews.values()) {
         if (unitView.kind === 'hero') unitView.animator.once('Cheering', 0.15);
-        if (unitView.kind === 'god') unitView.anim = unitView.animDur = 0.8;
       }
       this.pet?.cheer();
     }
@@ -1153,10 +1132,6 @@ function angleDelta(from, to) {
   if (d > Math.PI) d -= Math.PI * 2;
   if (d < -Math.PI) d += Math.PI * 2;
   return d;
-}
-
-function easeOut(k) {
-  return 1 - (1 - k) ** 3;
 }
 
 function easeBack(k) {
