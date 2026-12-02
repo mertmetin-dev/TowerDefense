@@ -14,15 +14,14 @@ const ITEM_GEM_TOP = new THREE.ConeGeometry(0.12, 0.13, 4).translate(0, 0.065, 0
 const ITEM_GEM_BOTTOM = new THREE.ConeGeometry(0.12, 0.13, 4).rotateX(Math.PI).translate(0, -0.065, 0);
 const ITEM_GEM_BAND = new THREE.CylinderGeometry(0.125, 0.125, 0.03, 4);
 
-const S = 1 / 40; // world units per map unit
-const ISLAND_MARGIN = 80; // map units of land around the playfield
-const BANDS = [
-  // Map-y ranges of the three lands, top to bottom (enemies walk Norse -> Greek -> Egyptian).
-  { name: 'norse', until: 180, ground: 0xd5dde2, path: [0xa9b1b8, 0x98a1a9], altar: 0x7d8792 },
-  { name: 'greek', until: 420, ground: 0xe6ab72, path: [0xf0dcc0, 0xe2c9a6], altar: 0xf2ebdd },
-  { name: 'egyptian', until: Infinity, ground: 0xedcc82, path: [0xd9c69b, 0xc8b388], altar: 0xd9a94a },
-];
+// Lets a figure's own meshes cast shadows on the island (not its ink outline hull).
+function castShadows(root) {
+  root.traverse((obj) => {
+    if (obj.isMesh && !obj.userData.outline) obj.castShadow = true;
+  });
+}
 
+const S = 1 / 40; // world units per map unit
 const ENEMY_LOOKS = {
   normal: { bodies: ['Skeleton_Minion', 'Skeleton_Mage'], walk: 'Skeletons_Walking', scale: 0.62, pace: 1.1 },
   fast: { bodies: ['Skeleton_Rogue'], walk: 'Running_A', scale: 0.58, pace: 2.4 },
@@ -34,7 +33,7 @@ const MODEL_NAMES = [
   ...HERO_MODELS,
   ...PET_MODELS,
   'Skeleton_Minion', 'Skeleton_Mage', 'Skeleton_Rogue', 'Skeleton_Warrior',
-  'pillar-obelisk', 'broken-stone-column-c91287', 'glowing-rune-stone-5a5558',
+  'Map',
 ];
 const HERO_SCALE = 0.85;
 const ALTAR_TOP = 0.36;
@@ -42,12 +41,9 @@ const BENCH_TOP = 0.2;
 const BENCH_ROW_Y = 86; // map units below the map's bottom edge
 const BENCH_STEP = 72;
 const BENCH_CENTER_X = 235; // left of the exit gate
-const ISLAND_SOUTH = 150; // land below the map, for the bench deck
 
 const sph = (r, w = 16, h = 12) => new THREE.SphereGeometry(r, w, h);
 const cyl = (a, b, h, s = 16) => new THREE.CylinderGeometry(a, b, h, s);
-const bx = (x, y, z) => new THREE.BoxGeometry(x, y, z);
-const cone = (r, h, s = 12) => new THREE.ConeGeometry(r, h, s);
 const hex = (css) => new THREE.Color(css).getHex();
 
 export class Renderer3D {
@@ -78,10 +74,20 @@ export class Renderer3D {
     this.pet = null; // the companion chosen in the Temple, purely visual
     this.petId = null;
 
-    this.scene.add(new THREE.AmbientLight(0xffffff, 1.55));
-    const sun = new THREE.DirectionalLight(0xfff2dd, 2.0);
-    sun.position.set(6, 12, 8);
+    // Less ambient and a stronger sun from the front left, so faces and shadows read (same overall brightness).
+    this.scene.add(new THREE.AmbientLight(0xffffff, 1.05));
+    const sun = new THREE.DirectionalLight(0xfff2dd, 2.7);
+    sun.position.set(-7, 12, 6);
+    // The sun casts soft shadows over the whole island (about 22 x 28 units round the origin).
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 17, bottom: -17, near: 1, far: 50 });
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.02;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene.add(sun);
+    this.scene.add(sun.target);
 
     this.buildWorld();
     this.buildOverlays();
@@ -96,10 +102,6 @@ export class Renderer3D {
 
   toWorld(x, y, h = 0) {
     return new THREE.Vector3((x - this.center.x) * S, h, (y - this.center.y) * S);
-  }
-
-  bandAt(y) {
-    return BANDS.find((band) => y < band.until);
   }
 
   // Map point under a pointer event, for the UI's tap handling.
@@ -200,8 +202,9 @@ export class Renderer3D {
 
   // ---- world ------------------------------------------------------------------
 
+  // The island itself is one model (Art/BlenderScripts/map_build.py), added by addMap once the models load.
+  // Built here: the sea, the rift's glowing core, and the altar and bench anchors with their drop rings.
   buildWorld() {
-    const { width, height } = this.game.map;
     const world = new THREE.Group();
     this.world = world;
     this.scene.add(world);
@@ -211,71 +214,34 @@ export class Renderer3D {
     sea.position.y = -1.35;
     this.scene.add(sea);
 
-    const x0 = -ISLAND_MARGIN;
-    const x1 = width + ISLAND_MARGIN;
-    const y0 = -ISLAND_MARGIN;
-    const y1 = height + ISLAND_SOUTH;
-    const mid = this.toWorld((x0 + x1) / 2, (y0 + y1) / 2);
-    add(world, bx((x1 - x0) * S, 1.2, (y1 - y0) * S), 0x7a5c44, { p: [mid.x, -0.66, mid.z], ol: 0.004 });
-    let top = y0;
-    for (const band of BANDS) {
-      const bottom = Math.min(band.until, y1);
-      const c = this.toWorld((x0 + x1) / 2, (top + bottom) / 2);
-      add(world, bx((x1 - x0) * S, 0.1, (bottom - top) * S), band.ground, { p: [c.x, -0.05, c.z], ol: 0 });
-      top = bottom;
-    }
-
     this.buildPath();
     this.buildPads();
     this.buildBench();
-    this.buildDecor();
   }
 
   buildPath() {
     const path = this.game.path;
-    const tile = cyl(0.44, 0.48, 0.08, 12);
-    const step = 16;
-    for (let d = 0, i = 0; d <= path.length; d += step, i++) {
-      const p = path.pointAt(d);
-      const band = this.bandAt(p.y);
-      const w = this.toWorld(p.x, p.y, 0.02);
-      add(this.world, tile, band.path[i % 2], { p: [w.x, w.y, w.z], ol: 0 });
-    }
-    // Spawn rift where enemies come from, a gate where they leave.
+    // The glowing core of the rift where enemies come from (its stone ring is in the map model).
     const start = path.points[0];
-    const rift = new THREE.Group();
-    rift.position.copy(this.toWorld(start.x, Math.max(start.y, -10), 0));
-    this.world.add(rift);
-    add(rift, new THREE.TorusGeometry(0.62, 0.12, 8, 28), 0x3d3550, { p: [0, 0.75, 0], ol: 0.08 });
     const riftCore = new THREE.Mesh(
       new THREE.CircleGeometry(0.56, 28),
       new THREE.MeshBasicMaterial({ color: 0x8a4fe0, transparent: true, opacity: 0.75 }),
     );
-    riftCore.position.y = 0.75;
-    rift.add(riftCore);
+    riftCore.position.copy(this.toWorld(start.x, Math.max(start.y, -10), 0.75));
+    this.world.add(riftCore);
     this.riftCore = riftCore;
-
+    // Where enemies leave, under the gate in the map model.
     const end = path.points[path.points.length - 1];
-    const gate = new THREE.Group();
-    gate.position.copy(this.toWorld(end.x, Math.min(end.y, this.game.map.height + 10), 0));
-    this.world.add(gate);
-    [-1, 1].forEach((s) => add(gate, cyl(0.22, 0.34, 1.5, 4), 0xe7b95a, { p: [s * 0.72, 0.75, 0], r: [0, Math.PI / 4, 0], ol: 0.05 }));
-    add(gate, bx(1.9, 0.26, 0.5), 0xd9a94a, { p: [0, 1.55, 0], ol: 0.05 });
-    add(gate, bx(1.2, 0.08, 0.52), 0x2f57b0, { p: [0, 1.52, 0], ol: 0 });
-    this.gatePos = gate.position.clone().setY(0.6);
+    this.gatePos = this.toWorld(end.x, Math.min(end.y, this.game.map.height + 10), 0.6);
   }
 
   buildPads() {
-    const base = cyl(0.62, 0.7, 0.22, 20);
-    const topGeo = cyl(0.52, 0.58, 0.14, 20);
     const ringGeo = new THREE.RingGeometry(0.6, 0.72, 32);
+    const lockedMaterial = toon(0x8a8494);
     this.pads = this.game.map.pads.map(([x, y]) => {
       const g = new THREE.Group();
       g.position.copy(this.toWorld(x, y));
       this.world.add(g);
-      const band = this.bandAt(y);
-      add(g, base, band.altar, { p: [0, 0.11, 0], ol: 0.03 });
-      const topMesh = add(g, topGeo, band.altar, { p: [0, 0.29, 0], ol: 0.03 });
       const ring = new THREE.Mesh(
         ringGeo,
         new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.9, depthWrite: false }),
@@ -284,31 +250,27 @@ export class Renderer3D {
       ring.position.y = ALTAR_TOP + 0.01;
       ring.visible = false;
       g.add(ring);
-      return { group: g, top: topMesh, ring, baseColor: band.altar };
+      // top is the altar's top in the map model (set by addMap); it greys out while the board is full.
+      return { group: g, top: null, ring, openMaterial: null, lockedMaterial };
     });
   }
 
-  // Wooden deck in front of the map where bought units wait, like an auto chess bench.
+  // Drop spots on the wooden bench deck in front of the map, where bought units wait.
   buildBench() {
     const count = this.game.bench.length;
     const first = this.benchPoint(0);
     const last = this.benchPoint(count - 1);
     const mid = this.toWorld((first.x + last.x) / 2, first.y);
     const length = (last.x - first.x + BENCH_STEP) * S + 0.3;
-    add(this.world, bx(length, 0.14, 1.75), 0x8a5a3a, { p: [mid.x, 0.07, mid.z], ol: 0.02 });
-    add(this.world, bx(length + 0.1, 0.06, 0.12), 0x5e3c26, { p: [mid.x, 0.16, mid.z - 0.86], ol: 0 });
-    add(this.world, bx(length + 0.1, 0.06, 0.12), 0x5e3c26, { p: [mid.x, 0.16, mid.z + 0.86], ol: 0 });
     const label = this.textSprite('BENCH', '#ffe7b8', 0.3);
     label.position.set(mid.x - length / 2 - 0.55, 0.45, mid.z);
     this.world.add(label);
-    const slotGeo = cyl(0.62, 0.66, 0.06, 24);
     const ringGeo = new THREE.RingGeometry(0.64, 0.76, 32);
     this.benchSlots = this.game.bench.map((_, index) => {
       const p = this.benchPoint(index);
       const g = new THREE.Group();
       g.position.copy(this.toWorld(p.x, p.y));
       this.world.add(g);
-      add(g, slotGeo, 0x6b4a2e, { p: [0, 0.17, 0], ol: 0 });
       const ring = new THREE.Mesh(
         ringGeo,
         new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.9, depthWrite: false }),
@@ -321,68 +283,6 @@ export class Renderer3D {
     });
   }
 
-  buildDecor() {
-    const at = (x, y) => this.toWorld(x, y);
-    const group = (x, y, s = 1) => {
-      const g = new THREE.Group();
-      g.position.copy(at(x, y));
-      g.scale.setScalar(s);
-      this.world.add(g);
-      return g;
-    };
-    const pine = (x, y, s) => {
-      const g = group(x, y, s);
-      add(g, cyl(0.14, 0.18, 0.6, 8), 0x6b4a2e, { p: [0, 0.3, 0], ol: 0.1 });
-      [[0.9, 1.1, 0.95], [0.72, 1.0, 1.55], [0.5, 0.85, 2.1]].forEach(([r, h, yy]) => {
-        add(g, cone(r, h, 8), 0x2f6a55, { p: [0, yy, 0], ol: 0.07 });
-        add(g, cone(r * 0.55, h * 0.45, 8), 0xf4f7f8, { p: [0, yy + h * 0.3, 0], ol: 0 });
-      });
-    };
-    const rock = (x, y, s) => add(group(x, y, s), new THREE.DodecahedronGeometry(0.5), 0x8b96a0, { p: [0, 0.25, 0], ol: 0.06 });
-    const column = (x, y, h, broken) => {
-      const g = group(x, y, 0.8);
-      add(g, bx(0.9, 0.2, 0.9), 0xf2ebdd, { p: [0, 0.1, 0], ol: 0.05 });
-      add(g, cyl(0.3, 0.34, h, 12), 0xf2ebdd, { p: [0, 0.2 + h / 2, 0], ol: 0.06 });
-      if (!broken) add(g, bx(0.9, 0.22, 0.9), 0xf2ebdd, { p: [0, 0.3 + h, 0], ol: 0.05 });
-    };
-    const olive = (x, y, s) => {
-      const g = group(x, y, s);
-      add(g, cyl(0.14, 0.22, 1.2, 8), 0x7a5a3c, { p: [0, 0.6, 0], r: [0, 0, 0.15], ol: 0.12 });
-      [[0, 1.55, 0, 0.75], [0.55, 1.35, 0.2, 0.55], [-0.5, 1.4, -0.1, 0.55], [0.1, 1.95, -0.2, 0.5]]
-        .forEach(([a, b, c, r]) => add(g, sph(r, 12, 10), 0x8fae5a, { p: [a, b, c], ol: 0.07 }));
-    };
-    const pyramid = (x, y, s) => {
-      const g = group(x, y);
-      g.rotation.y = Math.PI / 4;
-      add(g, cone(s, s * 1.15, 4), 0xe7b95a, { p: [0, s * 0.575, 0], ol: 0.03 });
-      add(g, cone(s * 0.18, s * 0.2, 4), 0xfff1b8, { p: [0, s * 1.08, 0], ol: 0 });
-    };
-    const palm = (x, y, s) => {
-      const g = group(x, y, s);
-      add(g, cyl(0.1, 0.16, 2.2, 8), 0x9a6f43, { p: [0.15, 1.1, 0], r: [0, 0, -0.14], ol: 0.12 });
-      for (let i = 0; i < 6; i++) {
-        add(g, bx(1.3, 0.06, 0.32), 0x4f9a4a, { p: [0.3 + Math.cos(i * 1.05) * 0.55, 2.15, Math.sin(i * 1.05) * 0.55], r: [0, -i * 1.05, -0.35], ol: 0.12 });
-      }
-    };
-
-    // Norse: snowy pines and rocks.
-    pine(-30, 40, 0.75); pine(-45, 150, 0.85); pine(585, 30, 0.8); pine(595, 130, 0.7); pine(28, 92, 0.55);
-    rock(250, 14, 0.6); rock(520, 70, 0.8); rock(-60, 95, 0.7);
-    // Greek: columns and olive trees.
-    column(-35, 250, 2.2); column(-35, 335, 2.2); column(590, 380, 1.2, true); olive(590, 265, 0.7); olive(-50, 405, 0.6);
-    // Egyptian: pyramids and palms.
-    pyramid(-30, 625, 1.3); pyramid(595, 610, 0.9); palm(30, 520, 0.75); palm(590, 520, 0.7); palm(-60, 520, 0.6);
-
-    // Library props, added once the models load.
-    this.propSpots = [
-      ['pillar-obelisk', 392, 702, 0.9, 0.2, 0xf3d79a],
-      ['pillar-obelisk', 508, 702, 0.9, -0.2, 0xf3d79a],
-      ['broken-stone-column-c91287', 525, 395, 0.55, 0.8, null],
-      ['glowing-rune-stone-5a5558', 560, 195, 1.3, 0.5, null],
-      ['glowing-rune-stone-5a5558', -10, 20, 1.2, -0.4, null],
-    ];
-  }
-
   // The companion pet (an id from PETS, or null for none). It roams the playfield around the altars and decor.
   // Before the models load it only remembers the choice; loadAssets places the pet once they're in.
   setPet(id) {
@@ -392,32 +292,39 @@ export class Renderer3D {
     this.pet = null;
     if (!this.assets.ready || !PETS.some((pet) => pet.id === id)) return;
     const { width, height, padRadius } = this.game.map;
-    const obstacles = [
-      ...this.game.map.pads.map(([x, y]) => ({ x, y, r: padRadius + 16 })),
-      { x: 28, y: 92, r: 30 }, // pine
-      { x: 250, y: 14, r: 26 }, // rock
-      { x: 30, y: 520, r: 30 }, // palm
-      { x: 525, y: 395, r: 26 }, // broken column
-    ];
+    const obstacles = [...this.game.map.pads.map(([x, y]) => ({ x, y, r: padRadius + 16 })), ...(this.mapObstacles || [])];
     this.pet = new Pet(id, this.world, {
       assets: this.assets,
       toWorld: (x, y, h) => this.toWorld(x, y, h),
       bounds: { x0: 18, y0: 18, x1: width - 18, y1: height - 18 },
       obstacles,
     });
+    castShadows(this.pet.root);
   }
 
-  addProps() {
-    for (const [name, x, y, s, ry, tint] of this.propSpots) {
-      const m = this.assets.instance(`prop:${name}:${tint}`, name, {
-        outline: 0.02,
-        tint: tint ? { color: tint, amount: 1 } : null,
-      });
-      m.position.copy(this.toWorld(x, y));
-      m.scale.multiplyScalar(s);
-      m.rotation.y = ry;
-      this.world.add(m);
-    }
+  // The map model: the island and everything on it. Altar tops and the pets' obstacles come from it too.
+  addMap() {
+    const map = this.assets.instance('map', 'Map', { outline: 0.02, soft: true });
+    // Everything on the island casts a shadow; the flat ground and road only catch them.
+    map.traverse((obj) => {
+      if (!obj.isMesh || obj.userData.outline) return;
+      obj.receiveShadow = true;
+      obj.castShadow = !/^(Terrain|MapPath|MapCurb)/.test(obj.name);
+    });
+    this.world.add(map);
+    this.pads.forEach((pad, index) => {
+      const top = map.getObjectByName(`AltarTop${index}`);
+      if (!top) return;
+      pad.top = top;
+      pad.openMaterial = top.material;
+    });
+    // Empties named Obstacle<n> with a radius in map units (glTF extras).
+    this.mapObstacles = [];
+    map.traverse((obj) => {
+      if (!obj.isMesh && typeof obj.userData.r === 'number') {
+        this.mapObstacles.push({ x: obj.position.x / S + this.center.x, y: obj.position.z / S + this.center.y, r: obj.userData.r });
+      }
+    });
   }
 
   // ---- overlays (selection, range, targeting) ---------------------------------
@@ -462,7 +369,7 @@ export class Renderer3D {
       pad.ring.visible = Boolean(source && valid && !(source.zone === 'board' && source.index === index));
       pad.ring.material.opacity = isOver('board', index) ? 1 : pulse;
       const locked = !occupied && !canAdd && prep;
-      pad.top.material = toon(locked ? 0x8a8494 : pad.baseColor);
+      if (pad.top) pad.top.material = locked ? pad.lockedMaterial : pad.openMaterial;
     });
     this.benchSlots.forEach((slot, index) => {
       slot.ring.visible = Boolean(drag && !(drag.from.zone === 'bench' && drag.from.index === index));
@@ -517,19 +424,19 @@ export class Renderer3D {
       })
       .then(() => {
         note.remove();
-        this.addProps();
+        this.addMap();
         this.setPet(this.petId);
         this.makePortraits();
-        // Rebuild placeholders with the real models.
+        // Rebuild the stand-in units and enemies with the real models.
         for (const view of this.unitViews.values()) this.disposeUnitView(view);
         this.unitViews.clear();
         for (const view of this.enemyViews.values()) this.world.remove(view.root);
         this.enemyViews.clear();
       })
       .catch((error) => {
-        console.warn('Model loading failed, keeping placeholders.', error);
+        console.warn('Model loading failed, keeping simple shapes for units and enemies.', error);
         this.makePortraits();
-        note.textContent = 'Models failed to load: showing simple shapes.';
+        note.textContent = 'Models failed to load.';
         setTimeout(() => note.remove(), 4000);
       });
   }
@@ -592,6 +499,7 @@ export class Renderer3D {
     if (look && this.assets.ready) {
       const { model } = heroModel(this.assets, def);
       model.scale.multiplyScalar(HERO_SCALE * starScale * (look.scale || 1));
+      castShadows(model);
       parent.add(model);
       const animator = new Animator(model, this.assets);
       animator.loop('Idle_A', 0);
@@ -783,6 +691,7 @@ export class Renderer3D {
         tint: look.tint ? { color: look.tint, amount: 0.45 } : null,
       });
       model.scale.multiplyScalar(look.scale);
+      castShadows(model);
       root.add(model);
       view.animator = new Animator(model, this.assets);
       view.animator.loop(look.walk, 0);

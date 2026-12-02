@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <base href="../">
+  <title>Pantheon TD: map</title>
+  <!-- Dev page: the 3D map on its own, with no UI over it.
+       Serve Prototype/ and open /test/map.html. ?yaw=<radians> turns the camera; ?pitch=<degrees> tilts it;
+       ?units puts a unit on every altar, two on the bench and a few skeletons on the road (frozen). -->
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/build/three.module.min.js" } }
+  </script>
+  <style>
+    html, body { margin: 0; height: 100%; background: #1d1a26; overflow: hidden; }
+    #board { width: 100vw; height: 100vh; display: block; }
+  </style>
+</head>
+<body>
+  <canvas id="board"></canvas>
+  <script type="module">
+    import { Game } from './src/game.js';
+    import { Renderer3D } from './src/render3d.js';
+
+    const FILES = ['config', 'map', 'units', 'traits', 'enemies', 'waves', 'blessings', 'meta', 'powers', 'items'];
+    const data = Object.fromEntries(await Promise.all(FILES.map(async (n) => [n, await (await fetch(`data/${n}.json`)).json()])));
+    const params = new URLSearchParams(location.search);
+    const game = new Game(data);
+    const renderer = new Renderer3D(game, document.getElementById('board'), { yaw: () => Number(params.get('yaw') || 0) });
+    if (params.has('pitch')) renderer.pitch = Number(params.get('pitch'));
+    if (params.has('units')) {
+      const ids = data.units.map((u) => u.id);
+      game.map.pads.forEach((_, i) => { game.board[i] = game.createUnit(ids[(i * 5) % ids.length]); });
+      game.bench[0] = game.createUnit('zeus');
+      game.bench[1] = game.createUnit('anubis');
+      Object.keys(game.enemyDefs).forEach((id, i) => {
+        game.spawnEnemy(id);
+        game.enemies[game.enemies.length - 1].dist = 120 + i * 260;
+      });
+    }
+    renderer.resize();
+    let last = performance.now();
+    const frame = (now) => {
+      renderer.render(Math.min(0.05, (now - last) / 1000), {}, 1);
+      last = now;
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

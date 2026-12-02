@@ -86,7 +86,8 @@ function recolor(material, color, amount) {
 
 // Swaps a loaded model's materials for toon ones and adds outlines.
 // tint: { color, amount, match } (or a list of them, first match wins) recolours the meshes whose name matches.
-export function toonify(root, { outline = 0, tint = null } = {}) {
+// soft: smooth Lambert light instead of the three-step ramp, so each flat face keeps its own shade (the map).
+export function toonify(root, { outline = 0, tint = null, soft = false } = {}) {
   const tints = [].concat(tint || []);
   const meshes = [];
   root.traverse((obj) => {
@@ -105,12 +106,10 @@ export function toonify(root, { outline = 0, tint = null } = {}) {
       const color = old.color ? old.color.clone() : new THREE.Color(0xffffff);
       const tinted = tints.find((t) => !t.match || t.match.test(mesh.name));
       if (tinted && !old.map) color.lerp(new THREE.Color(tinted.color), tinted.amount);
-      mesh.material = new THREE.MeshToonMaterial({
-        color,
-        map: old.map || null,
-        vertexColors: Boolean(mesh.geometry.attributes.color),
-        gradientMap: ramp,
-      });
+      const look = { color, map: old.map || null, vertexColors: Boolean(mesh.geometry.attributes.color) };
+      mesh.material = soft
+        ? new THREE.MeshLambertMaterial({ ...look, flatShading: true })
+        : new THREE.MeshToonMaterial({ ...look, gradientMap: ramp });
       if (tinted && old.map) recolor(mesh.material, tinted.color, tinted.amount);
     }
     // Small face pieces opt out in the model file (glTF extras: noOutline), their hull would ring the face.

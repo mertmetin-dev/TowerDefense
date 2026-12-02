@@ -45,5 +45,5 @@ Its win rate is a rough difficulty baseline; a player using synergies should do 
   and the `effect` / `ability` events, never changes rules
 - `src/models.js` model loading, toon materials, outlines, animation helper
 - `src/fx.js` toon effects (lightning, rings, puffs, projectiles...), `src/gods.js` hand-built Zeus, Thor, Anubis
-- `assets/models/` KayKit / Kenney / Polyfork models as `.gltf.json` + `.png`; see `CREDITS.md`
+- `assets/models/` KayKit enemies and the models made for this game (units, pets, map) as `.gltf.json`; see `CREDITS.md`
 - `vendor/three/` three.js r170 (MIT), loaded through the import map in `index.html`
