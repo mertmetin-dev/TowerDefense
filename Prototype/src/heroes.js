@@ -27,7 +27,7 @@ export const UNIT_LOOKS = {
 // Model files the units need.
 export const HERO_MODELS = [...new Set(Object.values(UNIT_LOOKS).map((look) => look.body))];
 
-// A toon-shaded instance of the unit's model.
+// An instance of the unit's model in the game's look.
 export function heroModel(assets, def, outline = OUTLINE_WIDTH) {
   const look = UNIT_LOOKS[def.id];
   const model = assets.instance(`unit:${def.id}`, look.body, { outline });

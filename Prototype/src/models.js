@@ -1,12 +1,13 @@
-// Model loading and the toon look shared by every 3D object: three-step shading and an ink outline.
+// Model loading and the look of loaded models (smooth, matte light, close to Blender's viewport), plus the toon
+// materials and ink outline that effects and stand-in shapes use.
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from '../vendor/three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const INK = 0x1b1424;
-// Ink line width of loaded characters (heroes, gods, enemies), in model units.
-export const OUTLINE_WIDTH = 0.032;
+// Ink line width of loaded characters (heroes, pets, enemies), in model units; 0 is no line.
+export const OUTLINE_WIDTH = 0;
 
 // Three-step toon ramp.
 export const ramp = new THREE.DataTexture(
@@ -84,10 +85,10 @@ function recolor(material, color, amount) {
   material.customProgramCacheKey = () => 'recolor';
 }
 
-// Swaps a loaded model's materials for toon ones and adds outlines.
+// Swaps a loaded model's materials for the game's look and adds outlines.
 // tint: { color, amount, match } (or a list of them, first match wins) recolours the meshes whose name matches.
-// soft: smooth Lambert light instead of the three-step ramp, so each flat face keeps its own shade (the map).
-export function toonify(root, { outline = 0, tint = null, soft = false } = {}) {
+// flat: one shade per face and no sheen (the map); otherwise smooth, slightly shiny shading (characters).
+export function restyle(root, { outline = 0, tint = null, flat = false } = {}) {
   const tints = [].concat(tint || []);
   const meshes = [];
   root.traverse((obj) => {
@@ -107,9 +108,7 @@ export function toonify(root, { outline = 0, tint = null, soft = false } = {}) {
       const tinted = tints.find((t) => !t.match || t.match.test(mesh.name));
       if (tinted && !old.map) color.lerp(new THREE.Color(tinted.color), tinted.amount);
       const look = { color, map: old.map || null, vertexColors: Boolean(mesh.geometry.attributes.color) };
-      mesh.material = soft
-        ? new THREE.MeshLambertMaterial({ ...look, flatShading: true })
-        : new THREE.MeshToonMaterial({ ...look, gradientMap: ramp });
+      mesh.material = new THREE.MeshStandardMaterial({ ...look, flatShading: flat, roughness: flat ? 0.9 : 0.55, metalness: 0 });
       if (tinted && old.map) recolor(mesh.material, tinted.color, tinted.amount);
     }
     // Small face pieces opt out in the model file (glTF extras: noOutline), their hull would ring the face.
@@ -198,9 +197,9 @@ export class Assets {
     return THREE.AnimationClip.findByName(this.clips, name);
   }
 
-  // A toonified copy kept per key; instances clone it and share its materials.
+  // A restyled copy kept per key; instances clone it and share its materials.
   // options.merge joins the skinned parts first (whole-body tint only, since parts can't be told apart after).
-  // options.hide drops the parts whose name matches; options.dress(root) adds extra pieces after toonify.
+  // options.hide drops the parts whose name matches; options.dress(root) adds extra pieces after restyle.
   template(key, name, options = {}) {
     if (!this.templates.has(key)) {
       const copy = cloneSkinned(this.models.get(name));
@@ -210,7 +209,7 @@ export class Assets {
         for (const mesh of drop) mesh.parent.remove(mesh);
       }
       if (options.merge) mergeSkinnedParts(copy);
-      toonify(copy, options);
+      restyle(copy, options);
       if (options.dress) options.dress(copy);
       this.templates.set(key, copy);
     }

@@ -68,9 +68,9 @@
       gl.setSize(1500, 760, false);
       gl.setClearColor(0x3a3448);
       const scene = new THREE.Scene();
-      scene.add(new THREE.AmbientLight(0xffffff, 1.55));
-      const sun = new THREE.DirectionalLight(0xfff2dd, 2.0);
-      sun.position.set(6, 12, 8);
+      scene.add(new THREE.HemisphereLight(0xeaf2ff, 0x8a7a68, 1.0));
+      const sun = new THREE.DirectionalLight(0xfff4e4, 1.9);
+      sun.position.set(-7, 12, 6);
       scene.add(sun);
       PETS.forEach((def, row) => {
         [0, 1, 2].forEach((col) => {
@@ -106,9 +106,9 @@
       gl.setSize(1500, 760, false);
       gl.setClearColor(0x3a3448);
       const scene = new THREE.Scene();
-      scene.add(new THREE.AmbientLight(0xffffff, 1.55));
-      const sun = new THREE.DirectionalLight(0xfff2dd, 2.0);
-      sun.position.set(6, 12, 8);
+      scene.add(new THREE.HemisphereLight(0xeaf2ff, 0x8a7a68, 1.0));
+      const sun = new THREE.DirectionalLight(0xfff4e4, 1.9);
+      sun.position.set(-7, 12, 6);
       scene.add(sun);
       units.forEach((def, i) => {
         const holder = new THREE.Group();

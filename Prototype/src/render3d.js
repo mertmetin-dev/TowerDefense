@@ -74,9 +74,10 @@ export class Renderer3D {
     this.pet = null; // the companion chosen in the Temple, purely visual
     this.petId = null;
 
-    // Less ambient and a stronger sun from the front left, so faces and shadows read (same overall brightness).
-    this.scene.add(new THREE.AmbientLight(0xffffff, 1.05));
-    const sun = new THREE.DirectionalLight(0xfff2dd, 2.7);
+    // Cool light from the sky, warm from the ground, and a sun from the front left so faces and shadows read.
+    // Kept below full brightness so pale colours don't burn out to white.
+    this.scene.add(new THREE.HemisphereLight(0xeaf2ff, 0x8a7a68, 1.0));
+    const sun = new THREE.DirectionalLight(0xfff4e4, 1.9);
     sun.position.set(-7, 12, 6);
     // The sun casts soft shadows over the whole island (about 22 x 28 units round the origin).
     sun.castShadow = true;
@@ -304,7 +305,7 @@ export class Renderer3D {
 
   // The map model: the island and everything on it. Altar tops and the pets' obstacles come from it too.
   addMap() {
-    const map = this.assets.instance('map', 'Map', { outline: 0.02, soft: true });
+    const map = this.assets.instance('map', 'Map', { flat: true });
     // Everything on the island casts a shadow; the flat ground and road only catch them.
     map.traverse((obj) => {
       if (!obj.isMesh || obj.userData.outline) return;
@@ -518,8 +519,8 @@ export class Renderer3D {
     const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
     renderer.setSize(size, size, false);
     const scene = new THREE.Scene();
-    scene.add(new THREE.AmbientLight(0xffffff, 1.7));
-    const sun = new THREE.DirectionalLight(0xfff2dd, 2.2);
+    scene.add(new THREE.HemisphereLight(0xeaf2ff, 0x8a7a68, 1.3));
+    const sun = new THREE.DirectionalLight(0xfff4e4, 2.0);
     sun.position.set(2, 4, 5);
     scene.add(sun);
     const camera = new THREE.PerspectiveCamera(28, 1, 0.05, 50);

@@ -43,7 +43,7 @@ Its win rate is a rough difficulty baseline; a player using synergies should do 
 - `src/pets.js` companion pets picked in the Temple (Gryphon cub, Ratatoskr, Bastet's kitten): wander the map, purely visual
 - `test/lineup.html` every unit's portrait and board figure side by side (`?figures` shows the hand-built figures, `?pets` the pets)
   and the `effect` / `ability` events, never changes rules
-- `src/models.js` model loading, toon materials, outlines, animation helper
-- `src/fx.js` toon effects (lightning, rings, puffs, projectiles...), `src/gods.js` hand-built Zeus, Thor, Anubis
+- `src/models.js` model loading, materials of loaded models, toon materials for effects, animation helper
+- `src/fx.js` toon effects (lightning, rings, puffs, projectiles...)
 - `assets/models/` KayKit enemies and the models made for this game (units, pets, map) as `.gltf.json`; see `CREDITS.md`
 - `vendor/three/` three.js r170 (MIT), loaded through the import map in `index.html`

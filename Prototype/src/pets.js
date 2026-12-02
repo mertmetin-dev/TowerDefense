@@ -16,7 +16,7 @@ export const PETS = [
 // Model files the pets need.
 export const PET_MODELS = PETS.map((pet) => pet.model);
 
-// A toon-shaded instance of the pet's model and its pivots by role.
+// An instance of the pet's model in the game's look and its pivots by role.
 export function petModel(assets, id) {
   const def = PETS.find((pet) => pet.id === id);
   const model = assets.instance(`pet:${id}`, def.model, { outline: OUTLINE_WIDTH });
