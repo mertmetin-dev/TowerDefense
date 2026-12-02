@@ -1,5 +1,6 @@
 import { Game } from './game.js';
 import { Meta } from './meta.js';
+import { Sound } from './audio.js';
 import { UI } from './ui.js';
 
 const DATA_FILES = ['config', 'map', 'units', 'traits', 'enemies', 'waves', 'blessings', 'meta', 'powers', 'items'];
@@ -26,6 +27,7 @@ function browserStorage() {
 const data = await loadData();
 const meta = new Meta(data, browserStorage());
 const game = new Game(data);
+const sound = new Sound(game);
 const canvas = document.getElementById('board');
 
 // Compact layouts for phones and small tablets; keep these in sync with the @media rules in style.css.
@@ -81,6 +83,7 @@ const { ui, draw } = await createView();
 // For tweaking from the console.
 window.game = game;
 window.meta = meta;
+window.sound = sound;
 
 const MAX_STEP = 0.05;
 let last = performance.now();

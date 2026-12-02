@@ -65,6 +65,7 @@ export class Game {
   }
 
   fail(message) {
+    this.emit('denied');
     this.toast(message);
     return false;
   }
@@ -239,6 +240,7 @@ export class Game {
     if (this.freeRerolls > 0) this.freeRerolls--;
     else this.gold -= cost;
     this.rollShop();
+    this.emit('rerolled');
     this.changed();
     return true;
   }
@@ -259,6 +261,7 @@ export class Game {
     while (this.levelInfo.xpToNext !== null && this.xp >= this.levelInfo.xpToNext) {
       this.xp -= this.levelInfo.xpToNext;
       this.level++;
+      this.emit('leveled');
       this.toast(`Level ${this.level}: ${this.maxUnits} units on board`);
     }
     if (this.levelInfo.xpToNext === null) this.xp = 0;
@@ -273,6 +276,7 @@ export class Game {
     if (!this.acquire(id)) return this.fail('Bench is full');
     this.gold -= cost;
     this.shop[shopIndex] = null;
+    this.emit('bought');
     this.changed();
     return true;
   }
@@ -351,6 +355,7 @@ export class Game {
         // The copies' items move to the upgraded unit; what does not fit goes back to the stash.
         for (const itemId of items) if (!this.attachItem(upgraded, itemId)) this.items.push(itemId);
         this.setAt(used[0], upgraded);
+        this.emit('merged');
         this.toast(`${this.unitDefs[base.id].name} reached ${upgraded.star} stars`);
         if (upgraded.star === 3) this.shop = this.shop.map((id) => (id === base.id ? null : id));
         merged = true;
@@ -517,6 +522,7 @@ export class Game {
       unit.hasteUntil = 0;
     }
     this.phase = 'wave';
+    this.emit('waveStarted');
     this.changed();
     return true;
   }
@@ -565,6 +571,7 @@ export class Game {
       if (enemy.dist < this.path.length) continue;
       enemy.alive = false;
       this.lives -= enemy.def.lives;
+      this.emit('leaked');
       this.changed();
       if (this.lives <= 0) {
         this.lives = 0;
