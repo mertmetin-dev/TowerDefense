@@ -474,7 +474,7 @@ export class Renderer3D {
     view.haste = haste;
 
     view.stars = this.textSprite('★'.repeat(unit.star), '#ffd76a', 0.5);
-    view.stars.position.y = 1.55 * starScale * ((view.look && view.look.scale) || 1);
+    view.stars.position.y = view.top + 0.55; // clears round hair seen from above
     root.add(view.stars);
     view.label = this.textSprite(def.name, '#ffffff', 0.32);
     view.label.position.set(0, -0.05, 0.75);
@@ -504,11 +504,18 @@ export class Renderer3D {
       parent.add(model);
       const animator = new Animator(model, this.assets);
       animator.loop('Idle_A', 0);
-      return { kind: 'hero', model, animator, look };
+      // Top of the headgear, from the model's own body (hand-held weapons are not skinned).
+      let height = 0;
+      model.traverse((obj) => {
+        if (!obj.isSkinnedMesh) return;
+        if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+        height = Math.max(height, obj.geometry.boundingBox.max.y);
+      });
+      return { kind: 'hero', model, animator, look, top: height * model.scale.y };
     }
     add(parent, cyl(0.32, 0.4, 0.9, 16), pantheon, { p: [0, 0.45, 0], ol: 0.06 });
     add(parent, sph(0.3, 16, 12), pantheon, { p: [0, 1.05, 0], ol: 0.06 });
-    return { kind: 'token' };
+    return { kind: 'token', top: 1.35 };
   }
 
   // Head-and-shoulders pictures of every unit for the UI, rendered once from the unit models in their idle pose.
