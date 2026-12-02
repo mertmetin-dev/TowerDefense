@@ -900,7 +900,8 @@ export class UI {
     const stats = game.unitStats({ id, star: 1, stacks: 0, hasteUntil: -1 });
     const ability = game.abilities[id];
     const owned = game.locate((u) => u.id === id && u.star === 1).length;
-    const merge = owned >= 2 ? '<div class="merge-note">You own 2: buying this makes a ★★</div>' : owned ? `<div class="muted">You own ${owned} (3 merge into ★★)</div>` : '';
+    const pair = game.pairSlot(game.shop.indexOf(id)) !== null;
+    const merge = pair ? `<div class="merge-note">Bench full: buys both copies (${def.tier * 2}g) and makes a ★★</div>` : owned >= 2 ? '<div class="merge-note">You own 2: buying this makes a ★★</div>' : owned ? `<div class="muted">You own ${owned} (3 merge into ★★)</div>` : '';
     return `
       <div class="tip-head">${this.portraitHtml(id, 'portrait large')}<div>
         <b class="unit-name">${def.name}</b>
@@ -941,6 +942,7 @@ export class UI {
       }
       const def = game.unitDefs[id];
       const owned = game.locate((u) => u.id === id && u.star === 1).length;
+      const pair = game.pairSlot(index) !== null;
       const pantheon = game.traitDefs[def.pantheon];
       const domain = game.traitDefs[def.domain];
       card.classList.add(`tier${def.tier}`);
@@ -949,10 +951,10 @@ export class UI {
         ${this.portraitHtml(id, 'portrait card-art')}
         <span class="card-badges">${traitBadge(pantheon, 20)}${traitBadge(domain, 20)}</span>
         ${owned ? `<span class="owned">${owned}/3</span>` : ''}
-        <span class="card-foot"><b>${def.name}</b><span class="cost">${hudIcon('gold', 12)}${def.tier}</span></span>`;
+        <span class="card-foot"><b>${def.name}</b><span class="cost">${hudIcon('gold', 12)}${pair ? `${def.tier} x2` : def.tier}</span></span>`;
       card.disabled = game.gold < def.tier;
       if (card.disabled) card.classList.add('poor');
-      if (owned >= 2) card.classList.add('merge');
+      if (owned >= 2 || (pair && game.gold >= def.tier * 2)) card.classList.add('merge');
       card.addEventListener('click', () => game.buy(index));
       this.hoverTip(card, `shop:${index}:${id}`, 'top', () => this.unitTip(id));
       container.append(card);

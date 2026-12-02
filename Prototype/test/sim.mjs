@@ -72,6 +72,32 @@ function ruleChecks() {
   game.bench = ['beowulf', 'medjay', 'orpheus', 'loki', 'set', 'isis'].map((id) => game.createUnit(id));
   check(game.acquire('zeus') === false, 'full bench rejects a non-merging unit');
 
+  // Full bench, one copy owned, two in the shop: one purchase takes both and merges.
+  const fullBench = ['thor', 'medjay', 'orpheus', 'loki', 'set', 'isis'];
+  const setupPair = (gold) => {
+    game.reset();
+    game.bench = fullBench.map((id) => game.createUnit(id));
+    game.shop = ['beowulf', 'thor', 'odysseus', 'thor', 'beowulf'];
+    game.gold = gold;
+  };
+  const thorCost = game.unitDefs.thor.tier;
+  setupPair(thorCost * 2 + 1);
+  check(game.buy(1) === true, 'full bench buys both shop copies of an owned unit');
+  check(game.gold === 1, 'both copies are paid for');
+  check(game.shop[1] === null && game.shop[3] === null && game.shop[2] === 'odysseus', 'both copies leave the shop');
+  check(game.bench.length === data.config.benchSize && game.bench[0].id === 'thor' && game.bench[0].star === 2, 'the pair merges on the bench');
+  check(game.buy(0) === false && game.gold === 1, 'full bench still rejects a pair of a unit not owned');
+  setupPair(thorCost * 2 - 1);
+  check(game.buy(1) === false, 'full bench rejects the pair without gold for both');
+  check(game.gold === thorCost * 2 - 1 && game.shop[1] === 'thor' && game.bench[0].star === 1, 'a rejected pair changes nothing');
+  setupPair(thorCost * 2);
+  game.bench[5] = null;
+  check(game.buy(1) === true && game.gold === thorCost && game.shop[3] === 'thor', 'with bench room copies are bought one by one');
+  setupPair(thorCost * 2);
+  game.board[0] = game.bench[0];
+  game.bench[0] = game.createUnit('zeus');
+  check(game.buy(3) === true && game.board[0].star === 2, 'the owned copy may stand on the board');
+
   // A 3-star unit no longer appears in the shop, and leftover shop copies are removed.
   game.reset();
   game.bench.fill(null);

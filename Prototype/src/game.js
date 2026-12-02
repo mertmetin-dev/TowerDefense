@@ -273,12 +273,25 @@ export class Game {
     if (!id) return false;
     const cost = this.unitDefs[id].tier;
     if (this.gold < cost) return this.fail('Not enough gold');
-    if (!this.acquire(id)) return this.fail('Bench is full');
-    this.gold -= cost;
-    this.shop[shopIndex] = null;
+    const pair = this.pairSlot(shopIndex);
+    const slots = pair === null ? [shopIndex] : [shopIndex, pair];
+    if (this.gold < cost * slots.length) return this.fail(`Bench is full: both copies cost ${cost * slots.length}g`);
+    if (!this.acquire(id, 1, slots.length)) return this.fail('Bench is full');
+    this.gold -= cost * slots.length;
+    for (const slot of slots) this.shop[slot] = null;
     this.emit('bought');
     this.changed();
     return true;
+  }
+
+  // With a full bench and one 1-star copy owned, two copies in the shop are bought together, since only both at
+  // once merge. The other copy's shop slot, or null when this slot is bought on its own.
+  pairSlot(shopIndex) {
+    const id = this.shop[shopIndex];
+    if (!id || this.bench.includes(null)) return null;
+    if (this.locate((u) => u.id === id && u.star === 1).length !== 1) return null;
+    const other = this.shop.findIndex((shopId, index) => shopId === id && index !== shopIndex);
+    return other === -1 ? null : other;
   }
 
   sell(loc) {
@@ -318,18 +331,18 @@ export class Game {
     return found;
   }
 
-  // Adds a new unit to the bench. A full bench still accepts it if it completes a merge.
-  acquire(id, star = 1) {
-    const unit = this.createUnit(id, star);
+  // Adds a new unit to the bench. A full bench still accepts it (or `count` of them) if that completes a merge.
+  acquire(id, star = 1, count = 1) {
     const slot = this.bench.indexOf(null);
     if (slot !== -1) {
-      this.bench[slot] = unit;
+      this.bench[slot] = this.createUnit(id, star);
       this.mergeAll();
       return true;
     }
     const copies = this.locate((u) => u.id === id && u.star === star).length;
-    if (copies < 2) return false;
-    this.bench.push(unit); // temporary overflow slot, always consumed by the merge
+    if (copies + count < 3) return false;
+    // Temporary overflow slots, always consumed by the merge.
+    for (let i = 0; i < count; i++) this.bench.push(this.createUnit(id, star));
     this.mergeAll();
     this.bench.length = this.cfg.benchSize;
     return true;
