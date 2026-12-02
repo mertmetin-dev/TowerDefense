@@ -2,6 +2,9 @@
 import { describeReward } from './game.js';
 import { traitBadge, hudIcon, itemBadge } from './icons.js';
 
+// Unit and pet pictures, rendered by Art/BlenderScripts/render_icon.py: the whole scene, or a close-up of the face for small sizes.
+const portraitUrl = (id, face = false) => `assets/portraits/${id}${face ? '-face' : ''}.webp`;
+
 const $ = (id) => document.getElementById(id);
 const SPEEDS = [1, 2, 3, 5, 10];
 const LONG_PRESS_MS = 420; // touch: holding an element this long shows its tooltip
@@ -29,7 +32,6 @@ export class UI {
     this.canvas = canvas;
     this.mapPoint = options.mapPoint || null;
     this.slotAt = options.slotAt || null;
-    this.portrait = options.portrait || (() => null); // unit id -> image URL, once the 3D view has made them
     this.layout = options.layout || (() => 'desktop'); // 'desktop' | 'portrait' | 'landscape' (phones)
     this.pets = options.pets || []; // companions to pick from in the Temple ({ id, pantheon, name, desc })
     this.showPet = options.pet || (() => {}); // puts the chosen companion on the map (3D view only)
@@ -1169,11 +1171,10 @@ export class UI {
     const row = this.make('div', 'pet-choice');
     for (const pet of [...this.pets, { id: null, name: 'None' }]) {
       const button = this.make('button', `pet ${meta.state.pet === pet.id ? 'selected' : ''}`);
-      const url = pet.id && this.portrait(`pet:${pet.id}`);
       const color = pet.pantheon ? this.game.traitDefs[pet.pantheon].color : '#666';
-      const art = url
-        ? `<img class="portrait large" src="${url}" alt="" style="--pantheon:${color}">`
-        : `<span class="portrait large placeholder" style="--pantheon:${color}">${pet.id ? pet.name[0] : '-'}</span>`;
+      const art = pet.id
+        ? `<img class="portrait large" src="${portraitUrl(pet.id)}" alt="" style="--pantheon:${color}">`
+        : `<span class="portrait large placeholder" style="--pantheon:${color}">-</span>`;
       button.innerHTML = `${art}<b>${pet.name}</b>`;
       if (pet.desc) button.title = pet.desc;
       button.addEventListener('click', () => {
@@ -1253,17 +1254,14 @@ export class UI {
     chip.style.setProperty('--pantheon', game.traitDefs[def.pantheon].color);
     chip.style.setProperty('--domain', game.traitDefs[def.domain].color);
     chip.innerHTML = `<b>${def.name}</b>${star ? `<em>${'★'.repeat(star)}</em>` : ''}<small>${game.traitDefs[def.pantheon].name} · ${game.traitDefs[def.domain].name}</small>`;
-    const url = this.portrait(id);
-    if (url) chip.insertAdjacentHTML('afterbegin', `<img class="portrait mini" src="${url}" alt="">`);
+    chip.insertAdjacentHTML('afterbegin', this.portraitHtml(id, 'portrait mini'));
     return chip;
   }
 
   portraitHtml(id, className) {
-    const url = this.portrait(id);
-    const def = this.game.unitDefs[id];
-    const color = this.game.traitDefs[def.pantheon].color;
-    if (url) return `<img class="${className}" src="${url}" alt="" style="--pantheon:${color}">`;
-    return `<span class="${className} placeholder" style="--pantheon:${color}">${def.name[0]}</span>`;
+    const color = this.game.traitDefs[this.game.unitDefs[id].pantheon].color;
+    const face = !/card-art|large/.test(className);
+    return `<img class="${className}" src="${portraitUrl(id, face)}" alt="" style="--pantheon:${color}">`;
   }
 
   // ---- hover tooltip ----------------------------------------------------------

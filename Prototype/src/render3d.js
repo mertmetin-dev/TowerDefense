@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Assets, Animator, add, toon, basic, OUTLINE_WIDTH } from './models.js';
 import { Effects } from './fx.js';
 import { UNIT_LOOKS, HERO_MODELS, heroModel } from './heroes.js';
-import { Pet, PETS, PET_MODELS, petModel } from './pets.js';
+import { Pet, PETS, PET_MODELS } from './pets.js';
 
 export { PETS }; // the Temple's companion choices
 
@@ -55,8 +55,7 @@ export class Renderer3D {
     this.insets = options.insets || (() => ({ left: 0, right: 0, top: 0, bottom: 0 }));
     this.yawOf = options.yaw || (() => 0); // camera heading around the map; 0 = from the south
     this.yaw = 0;
-    this.portraits = {}; // unit id -> image URL, made from the 3D models
-    this.onPortraits = null;
+    this.onReady = null; // called once the models are loaded
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.scene = new THREE.Scene();
@@ -427,16 +426,15 @@ export class Renderer3D {
         note.remove();
         this.addMap();
         this.setPet(this.petId);
-        this.makePortraits();
         // Rebuild the stand-in units and enemies with the real models.
         for (const view of this.unitViews.values()) this.disposeUnitView(view);
         this.unitViews.clear();
         for (const view of this.enemyViews.values()) this.world.remove(view.root);
         this.enemyViews.clear();
+        if (this.onReady) this.onReady();
       })
       .catch((error) => {
         console.warn('Model loading failed, keeping simple shapes for units and enemies.', error);
-        this.makePortraits();
         note.textContent = 'Models failed to load.';
         setTimeout(() => note.remove(), 4000);
       });
@@ -516,72 +514,6 @@ export class Renderer3D {
     add(parent, cyl(0.32, 0.4, 0.9, 16), pantheon, { p: [0, 0.45, 0], ol: 0.06 });
     add(parent, sph(0.3, 16, 12), pantheon, { p: [0, 1.05, 0], ol: 0.06 });
     return { kind: 'token', top: 1.35 };
-  }
-
-  // Head-and-shoulders pictures of every unit for the UI, rendered once from the unit models in their idle pose.
-  // Uses a small second renderer so the main canvas is never disturbed.
-  makePortraits() {
-    const size = 160;
-    const canvas = document.createElement('canvas');
-    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
-    renderer.setSize(size, size, false);
-    const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(0xeaf2ff, 0x8a7a68, 1.3));
-    const sun = new THREE.DirectionalLight(0xfff4e4, 2.0);
-    sun.position.set(2, 4, 5);
-    scene.add(sun);
-    const camera = new THREE.PerspectiveCamera(28, 1, 0.05, 50);
-    const center = new THREE.Vector3();
-    for (const def of this.game.data.units) {
-      const holder = new THREE.Group();
-      scene.add(holder);
-      if (!this.posedModel(holder, def)) {
-        scene.remove(holder);
-        continue;
-      }
-      // Frame the head and shoulders: every model is posed to the same proportions (head centre at 1.64),
-      // so tall spears, crowns and sun discs don't shrink the face.
-      const top = 2.55;
-      const bottom = 0.98;
-      center.set(0, (top + bottom) / 2, 0);
-      const dist = ((top - bottom) / 2 / Math.tan(THREE.MathUtils.degToRad(14))) * 1.05;
-      camera.position.set(center.x + dist * 0.28, center.y + dist * 0.22, center.z + dist * 0.93);
-      camera.lookAt(center);
-      renderer.render(scene, camera);
-      this.portraits[def.id] = canvas.toDataURL('image/png');
-      scene.remove(holder);
-    }
-    // Pets: the whole creature in a three-quarter view.
-    for (const pet of this.assets.ready ? PETS : []) {
-      const holder = new THREE.Group();
-      holder.rotation.y = -0.55;
-      scene.add(holder);
-      holder.add(petModel(this.assets, pet.id).model);
-      center.set(0, 0.6, 0);
-      const dist = (0.6 / Math.tan(THREE.MathUtils.degToRad(14))) * 1.05;
-      camera.position.set(dist * 0.2, center.y + dist * 0.25, dist * 0.95);
-      camera.lookAt(center);
-      renderer.render(scene, camera);
-      this.portraits[`pet:${pet.id}`] = canvas.toDataURL('image/png');
-      scene.remove(holder);
-    }
-    renderer.dispose();
-    renderer.forceContextLoss();
-    if (this.onPortraits) this.onPortraits(this.portraits);
-  }
-
-  // A unit's model in its idle pose, scaled so its head centre is at 1.64 (the portrait frame).
-  // False when the models aren't loaded.
-  posedModel(holder, def) {
-    if (!this.assets.ready || !UNIT_LOOKS[def.id]) return false;
-    const { model } = heroModel(this.assets, def);
-    model.scale.multiplyScalar(1.64 / 1.31);
-    holder.add(model);
-    const animator = new Animator(model, this.assets);
-    animator.loop('Idle_A', 0);
-    animator.update(0.4);
-    holder.updateMatrixWorld(true);
-    return true;
   }
 
   disposeUnitView(view) {

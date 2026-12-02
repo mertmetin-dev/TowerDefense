@@ -38,13 +38,13 @@
     const order = ['greek', 'norse', 'egyptian'];
     const units = [...data.units].sort((a, b) => order.indexOf(a.pantheon) - order.indexOf(b.pantheon) || a.tier - b.tier);
 
-    renderer.onPortraits = (portraits) => {
+    renderer.onReady = () => {
       const box = document.getElementById('icons');
       if (params.has('pets')) {
         for (const pet of PETS) {
           const fig = document.createElement('figure');
           fig.style.setProperty('--tier', '#f0b030');
-          fig.innerHTML = `<img src="${portraits[`pet:${pet.id}`]}"><figcaption>${pet.name}</figcaption>`;
+          fig.innerHTML = `<img src="assets/portraits/${pet.id}.webp"><figcaption>${pet.name}</figcaption>`;
           box.appendChild(fig);
         }
         drawPets();
@@ -54,7 +54,7 @@
       for (const def of units) {
         const fig = document.createElement('figure');
         fig.style.setProperty('--tier', TIER[def.tier - 1]);
-        fig.innerHTML = `<img src="${portraits[def.id]}"><br><img class="small" src="${portraits[def.id]}"><figcaption>${def.name} (T${def.tier})</figcaption>`;
+        fig.innerHTML = `<img src="assets/portraits/${def.id}.webp"><br><img class="small" src="assets/portraits/${def.id}-face.webp"><figcaption>${def.name} (T${def.tier})</figcaption>`;
         box.appendChild(fig);
       }
       drawLineup();
@@ -115,14 +115,8 @@
         holder.position.set((i % 6) * 1.6 - 4, 0, Math.floor(i / 6) * 1.7 - 1.7);
         holder.rotation.y = Number(params.get('yaw') || 0.35);
         scene.add(holder);
-        // ?figures shows the models as posed for the portraits; otherwise as on the board.
-        if (params.has('figures')) {
-          holder.scale.setScalar(0.6);
-          renderer.posedModel(holder, def);
-        } else {
-          const body = renderer.buildUnitBody(def, 1, holder);
-          if (body.animator) body.animator.mixer.update(Number(params.get('t') || 0.4));
-        }
+        const body = renderer.buildUnitBody(def, 1, holder);
+        if (body.animator) body.animator.mixer.update(Number(params.get('t') || 0.4));
       });
       const camera = new THREE.PerspectiveCamera(30, 1500 / 760, 0.1, 100);
       camera.position.set(0, 7, 11);

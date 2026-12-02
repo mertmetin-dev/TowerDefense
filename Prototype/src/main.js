@@ -60,14 +60,10 @@ async function createView() {
       const ui = new UI(game, meta, canvas, {
         mapPoint: (event) => renderer.mapPoint(event),
         slotAt: (event) => renderer.slotAt(event),
-        portrait: (id) => renderer.portraits[id] || null,
         pets: PETS,
         pet: (id) => renderer.setPet(id),
         layout,
       });
-      renderer.onPortraits = () => {
-        ui.dirty = true;
-      };
       return { ui, draw: (dt) => renderer.render(dt, ui.view, ui.speed) };
     } catch (error) {
       console.warn('3D view unavailable, using the 2D view.', error);

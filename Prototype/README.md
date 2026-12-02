@@ -41,9 +41,10 @@ Its win rate is a rough difficulty baseline; a player using synergies should do 
 - `src/heroes.js` which model, attack clip and scale each unit uses
 - `src/audio.js` sound effects for game events and button presses (`assets/audio/`, see its `CREDITS.md`)
 - `src/pets.js` companion pets picked in the Temple (Gryphon cub, Ratatoskr, Bastet's kitten): wander the map, purely visual
-- `test/lineup.html` every unit's portrait and board figure side by side (`?figures` shows the models as posed for the portraits, `?pets` the pets)
+- `test/lineup.html` every unit's portrait and board figure side by side (`?pets` the pets)
   and the `effect` / `ability` events, never changes rules
 - `src/models.js` model loading, materials of loaded models, toon materials for effects, animation helper
 - `src/fx.js` toon effects (lightning, rings, puffs, projectiles...)
 - `assets/models/` KayKit enemies and the models made for this game (units, pets, map) as `.gltf.json`; see `CREDITS.md`
+- `assets/portraits/` unit and pet pictures for the UI (`<id>.webp`, close-up `<id>-face.webp`); rendered with `../Art/BlenderScripts/render_icon.py`, cut with `make_portraits.py`
 - `vendor/three/` three.js r170 (MIT), loaded through the import map in `index.html`
