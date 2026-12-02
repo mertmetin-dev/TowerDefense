@@ -9,10 +9,14 @@ const SOUNDS = {
   reroll: { gain: 0.7, gap: 0.1, ui: true },
   merge: { gain: 0.45, gap: 0.15, ui: true },
   level: { gain: 0.55, gap: 0.15, ui: true },
+  place: { gain: 0.5, gap: 0.06, ui: true },
   wave: { gain: 0.55, gap: 0.3, ui: true },
+  boss: { gain: 0.6, gap: 0.3, ui: true },
+  clear: { gain: 0.5, gap: 0.3 },
   hit: { gain: 0.14, gap: 0.08 },
   death: { gain: 0.3, gap: 0.1 },
   leak: { gain: 0.6, gap: 0.2 },
+  defeat: { gain: 0.6, gap: 0.3 },
 };
 const PITCH_SPREAD = 0.06; // each play is up to this much higher or lower, so repeats don't sound mechanical
 const GAME_SOUNDS = {
@@ -21,7 +25,10 @@ const GAME_SOUNDS = {
   rerolled: 'reroll',
   merged: 'merge',
   leveled: 'level',
+  placed: 'place',
   waveStarted: 'wave',
+  bossStarted: 'boss',
+  waveCleared: 'clear',
   leaked: 'leak',
 };
 
@@ -85,6 +92,7 @@ export class Sound {
 
   onGameEvent(type, payload) {
     if (GAME_SOUNDS[type]) this.play(GAME_SOUNDS[type]);
+    if (type === 'over' && payload === 'lose') this.play('defeat');
     if (type !== 'effect') return;
     if (payload.source?.kind === 'kill') this.play('death');
     else if (payload.type === 'line') this.play('hit');

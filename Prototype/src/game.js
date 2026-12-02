@@ -389,6 +389,7 @@ export class Game {
     this.setAt(from, other);
     this.setAt(to, moving);
     this.recomputeTraits();
+    if (to.zone === 'board') this.emit('placed');
     this.changed();
     return true;
   }
@@ -535,7 +536,7 @@ export class Game {
       unit.hasteUntil = 0;
     }
     this.phase = 'wave';
-    this.emit('waveStarted');
+    this.emit(encounter.boss ? 'bossStarted' : 'waveStarted');
     this.changed();
     return true;
   }
@@ -646,6 +647,7 @@ export class Game {
     const reward = this.effectiveReward(encounter.reward);
     if (reward?.type === 'blessing') blessings++;
     else if (reward) this.applyEffect(reward);
+    this.emit('waveCleared');
     this.toast(`Wave ${this.wave} cleared: +${income} gold${reward ? `, reward: ${describeReward(reward)}` : ''}`);
 
     this.rollShop();
