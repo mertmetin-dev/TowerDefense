@@ -6,13 +6,10 @@ re-packed them for the web; this project then converted each GLB to `.gltf.json`
 Licence texts: `LICENSES/`.
 
 ## KayKit (Kay Lousberg), CC0 1.0
-Skeletons (the enemies) and the Rig_Medium every unit is skinned to. `anims.gltf.json` holds 14 clips from KayKit
-Character Animations, shared by all characters (same rig).
+The Rig_Medium every unit and enemy is skinned to, and its animation clips: `anims.gltf.json` holds 14 clips from
+KayKit Character Animations, shared by all characters (same rig), cut from the Skeleton minion file below.
 
 - "Skeleton minion" by Kay Lousberg (KayKit, https://kaylousberg.itch.io/kaykit-skeletons), licensed CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). Changed by Patch: re-packed GLB, pivot moved to the bottom centre, credit added to the file, scaled ×0.75 to real-world size (calibrated on its Minion (2.2 units, 1.6 m), on KayKit's character scale), 132 animation clips added from KayKit Character Animations (same rig, matched by bone name).
-- "Skeleton mage" by Kay Lousberg (KayKit, https://kaylousberg.itch.io/kaykit-skeletons), licensed CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). Changed by Patch: re-packed GLB, pivot moved to the bottom centre, credit added to the file, scaled ×0.75 to real-world size (calibrated on its Minion (2.2 units, 1.6 m), on KayKit's character scale), 132 animation clips added from KayKit Character Animations (same rig, matched by bone name).
-- "Skeleton rogue" by Kay Lousberg (KayKit, https://kaylousberg.itch.io/kaykit-skeletons), licensed CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). Changed by Patch: re-packed GLB, pivot moved to the bottom centre, credit added to the file, scaled ×0.75 to real-world size (calibrated on its Minion (2.2 units, 1.6 m), on KayKit's character scale), 132 animation clips added from KayKit Character Animations (same rig, matched by bone name).
-- "Skeleton warrior" by Kay Lousberg (KayKit, https://kaylousberg.itch.io/kaykit-skeletons), licensed CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). Changed by Patch: re-packed GLB, pivot moved to the bottom centre, credit added to the file, scaled ×0.75 to real-world size (calibrated on its Minion (2.2 units, 1.6 m), on KayKit's character scale), 132 animation clips added from KayKit Character Animations (same rig, matched by bone name).
 
 ## Code
 three.js r170 (MIT), vendored in `vendor/three/` with its licence.
