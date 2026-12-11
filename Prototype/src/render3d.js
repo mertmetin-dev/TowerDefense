@@ -5,6 +5,7 @@ import { Assets, Animator, add, toon, basic, OUTLINE_WIDTH } from './models.js';
 import { Effects } from './fx.js';
 import { UNIT_LOOKS, HERO_MODELS, heroModel } from './heroes.js';
 import { Pet, PETS, PET_MODELS } from './pets.js';
+import { Critter } from './critters.js';
 import { MapView } from './mapview.js';
 
 export { PETS }; // the Temple's companion choices
@@ -24,27 +25,28 @@ function castShadows(root) {
 
 const S = 1 / 40; // world units per map unit
 const ENEMY_LOOKS = {
-  normal: { bodies: ['Skeleton_Minion', 'Skeleton_Mage'], walk: 'Skeletons_Walking', scale: 0.62, pace: 1.1 },
-  fast: { bodies: ['Skeleton_Rogue'], walk: 'Running_A', scale: 0.58, pace: 2.4 },
-  armored: { bodies: ['Skeleton_Warrior'], walk: 'Skeletons_Walking', scale: 0.72, pace: 1.1, tint: 0xb87333 },
-  swarm: { bodies: ['Skeleton_Minion'], walk: 'Running_A', scale: 0.44, pace: 1.8, tint: 0x9bd16b, outline: 0 },
-  boss: { bodies: ['Skeleton_Warrior'], walk: 'Skeletons_Walking', scale: 1.15, pace: 1.1, tint: 0xff5c8a },
-  // Stand-ins until each realm's enemies get their own models: tinted skeletons.
-  spartoi: { bodies: ['Skeleton_Warrior'], walk: 'Skeletons_Walking', scale: 0.64, pace: 1.1, tint: 0xd9c27a },
-  wolf: { bodies: ['Skeleton_Rogue'], walk: 'Running_A', scale: 0.5, pace: 2.2, tint: 0x8b9bb0 },
-  berserker: { bodies: ['Skeleton_Warrior'], walk: 'Skeletons_Walking', scale: 0.66, pace: 1.2, tint: 0xc9503c },
-  draugr: { bodies: ['Skeleton_Minion'], walk: 'Skeletons_Walking', scale: 0.64, pace: 1.0, tint: 0x6fa3a0 },
-  jotunn: { bodies: ['Skeleton_Warrior'], walk: 'Skeletons_Walking', scale: 1.2, pace: 1.0, tint: 0x9fe3ff },
-  mummy: { bodies: ['Skeleton_Minion'], walk: 'Skeletons_Walking', scale: 0.62, pace: 1.0, tint: 0xe8dcb8 },
-  priest: { bodies: ['Skeleton_Mage'], walk: 'Skeletons_Walking', scale: 0.62, pace: 1.1, tint: 0x7de39a },
-  carrier: { bodies: ['Skeleton_Warrior'], walk: 'Skeletons_Walking', scale: 0.7, pace: 1.0, tint: 0x3e6fb0 },
-  scarab: { bodies: ['Skeleton_Minion'], walk: 'Running_A', scale: 0.4, pace: 1.8, tint: 0x4f86d6, outline: 0 },
-  apep: { bodies: ['Skeleton_Mage'], walk: 'Skeletons_Walking', scale: 1.15, pace: 1.0, tint: 0x8a4fe0 },
+  // Made for this game like the units (Art/BlenderScripts/<name>_build.py), on the KayKit Rig_Medium.
+  normal: { bodies: ['Shade'], walk: 'Skeletons_Walking', scale: 0.62, pace: 1.1 },
+  fast: { bodies: ['Harpy'], walk: 'Running_A', scale: 0.58, pace: 2.4, hover: 0.35 },
+  armored: { bodies: ['Golem'], walk: 'Skeletons_Walking', scale: 0.72, pace: 1.1 },
+  boss: { bodies: ['Titan'], walk: 'Skeletons_Walking', scale: 1.15, pace: 1.1 },
+  spartoi: { bodies: ['Spartoi'], walk: 'Skeletons_Walking', scale: 0.64, pace: 1.1 },
+  berserker: { bodies: ['Berserker'], walk: 'Skeletons_Walking', scale: 0.66, pace: 1.2 },
+  draugr: { bodies: ['Draugr'], walk: 'Skeletons_Walking', scale: 0.64, pace: 1.0 },
+  jotunn: { bodies: ['Jotunn'], walk: 'Skeletons_Walking', scale: 1.2, pace: 1.0 },
+  mummy: { bodies: ['Mummy'], walk: 'Skeletons_Walking', scale: 0.62, pace: 1.0 },
+  priest: { bodies: ['Priest'], walk: 'Skeletons_Walking', scale: 0.62, pace: 1.1 },
+  carrier: { bodies: ['Bearer'], walk: 'Skeletons_Walking', scale: 0.7, pace: 1.0 },
+  // Animals: rigid parts under pivots (Art/BlenderScripts/critters_build.py), posed by Critter, not by clips.
+  wolf: { bodies: ['Wolf'], critter: true, scale: 0.8, pace: 1.0 },
+  swarm: { bodies: ['Locust'], critter: true, scale: 0.5, pace: 1.0, outline: 0 },
+  scarab: { bodies: ['Scarab'], critter: true, scale: 0.62, pace: 1.0, outline: 0 },
+  apep: { bodies: ['Apep'], critter: true, scale: 0.68, pace: 1.0 },
 };
 const MODEL_NAMES = [
   ...HERO_MODELS,
   ...PET_MODELS,
-  'Skeleton_Minion', 'Skeleton_Mage', 'Skeleton_Rogue', 'Skeleton_Warrior',
+  ...new Set(Object.values(ENEMY_LOOKS).flatMap((look) => look.bodies)),
   'MapKit',
 ];
 const HERO_SCALE = 0.85;
@@ -648,22 +650,29 @@ export class Renderer3D {
     if (this.assets.ready) {
       const body = look.bodies[enemy.uid % look.bodies.length];
       const outline = look.outline === undefined ? OUTLINE_WIDTH : look.outline;
-      const model = this.assets.instance(`enemy:${enemy.def.id}:${body}`, body, {
-        merge: true,
+      const key = `enemy:${enemy.def.id}:${body}`;
+      const model = this.assets.instance(key, body, {
+        merge: !look.critter, // a critter's parts move on their own pivots
         outline,
         tint: look.tint ? { color: look.tint, amount: 0.45 } : null,
       });
       model.scale.multiplyScalar(look.scale);
+      if (look.hover) model.position.y = look.hover; // flyers keep off the ground
+      view.height = this.modelTop(key, model);
       castShadows(model);
       root.add(model);
-      view.animator = new Animator(model, this.assets);
-      view.animator.loop(look.walk, 0);
-      view.animator.mixer.setTime(Math.random());
+      if (look.critter) {
+        view.critter = new Critter(model, body);
+      } else {
+        view.animator = new Animator(model, this.assets);
+        view.animator.loop(look.walk, 0);
+        view.animator.mixer.setTime(Math.random());
+      }
     } else {
       const r = Math.max(0.15, enemy.def.radius * S * 1.4);
       add(root, sph(r, 12, 10), hex(enemy.def.color), { p: [0, r + 0.05, 0], ol: 0.08 });
     }
-    view.height = this.assets.ready ? 1.6 * 0.75 * look.scale * 1.05 : 0.6;
+    if (!this.assets.ready) view.height = 0.6;
     view.hp = this.makeBar(0x5ee08a, 0.7);
     view.hp.group.position.y = view.height + 0.15;
     root.add(view.hp.group);
@@ -677,6 +686,16 @@ export class Renderer3D {
     root.add(slow);
     view.slow = slow;
     return view;
+  }
+
+  // Top of a model in its parent's space, in its rest pose: where the hp bar and stun stars go. Measured once per kind.
+  modelTop(key, model) {
+    if (!this.modelTops) this.modelTops = new Map();
+    if (!this.modelTops.has(key)) {
+      model.updateMatrixWorld(true);
+      this.modelTops.set(key, new THREE.Box3().setFromObject(model).max.y);
+    }
+    return this.modelTops.get(key);
   }
 
   syncEnemies(dt) {
@@ -702,6 +721,7 @@ export class Renderer3D {
       if (stunned && !view.stunned) {
         this.fx.stunStars(() => (view.state === 'alive' ? view.root.position : null), enemy.stunUntil - game.waveTime, view.height);
         if (view.animator) view.animator.once('Hit_A', 0.05);
+        if (view.critter) view.critter.flinch();
       }
       view.stunned = stunned;
       view.slow.visible = slowed;
@@ -711,6 +731,7 @@ export class Renderer3D {
         if (!stunned && view.animator.current && view.animator.base) view.animator.loop(view.look.walk, 0.2, pace);
         view.animator.update(stunned ? dt * 0.15 : dt);
       }
+      if (view.critter) view.critter.update(stunned ? dt * 0.15 : dt, view.look.pace * Math.max(0.6, game.enemySpeed(enemy) / 55));
       view.hp.group.visible = enemy.hp < enemy.maxHp;
       if (view.hp.group.visible) view.hp.set(enemy.hp / enemy.maxHp);
       view.hp.group.quaternion.copy(this.camera.quaternion).premultiply(view.root.quaternion.clone().invert());
@@ -723,10 +744,12 @@ export class Renderer3D {
         if (this.killed.has(uid)) {
           this.killed.delete(uid);
           view.state = 'dying';
-          view.timer = view.animator ? 1.1 : 0.3;
+          const posed = view.animator || view.critter;
+          view.timer = posed ? 1.1 : 0.3;
           if (view.animator) view.animator.once('Skeletons_Death', 0.05, 1.3);
+          if (view.critter) view.critter.die();
           const at = view.root.position.clone().setY(0.4);
-          this.fx.later(view.animator ? 0.5 : 0, () => {
+          this.fx.later(posed ? 0.5 : 0, () => {
             this.fx.puffs(at, 0xeef1f5, 5, 1.0, 0.18, 0.55);
             this.fx.stars(at, 0xffd45c, 3, 1.8, 0.14, 0.45);
           });
@@ -739,6 +762,7 @@ export class Renderer3D {
       if (view.state === 'alive') continue;
       view.timer -= dt;
       if (view.animator) view.animator.update(dt);
+      if (view.critter) view.critter.update(dt);
       if (view.state === 'dying') {
         if (view.timer < 0.3) view.root.position.y = -0.6 * (1 - Math.max(0, view.timer) / 0.3);
       } else {

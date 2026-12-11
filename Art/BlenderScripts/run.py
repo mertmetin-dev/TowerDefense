@@ -23,6 +23,12 @@ exec(open(D + "kit.py").read())
 exec(open(D + CHAR.lower() + "_build.py").read())
 build_all()
 OBJS = list(zcoll().objects)
+# Enemies come in crowds: a build file can set DECIMATE (a ratio) to thin every larger part before the bake.
+if globals().get('DECIMATE'):
+    for _o in OBJS:
+        if _o.type == 'MESH' and (len(_o.data.polygons) > 60 or _o.modifiers):
+            _m = _o.modifiers.new('Decimate', 'DECIMATE')
+            _m.ratio = DECIMATE
 bake(OBJS)
 skin(OBJS)
 shot()

@@ -565,3 +565,29 @@ def arm_wings(colors=('Gold', 'Royal', 'Turquoise'), name='Wing'):
                 parts.append(loft('%s%s%d_%d' % (name, sfx(s), row, i), pts, [(0.045, 0.012), (0.05, 0.012), (0.012, 0.008)],
                                   m, seg=6, subsurf=0, frame=lambda i_, p, t: (1, 0, 0)))
             merge('%s%s%d' % (name, sfx(s), row), parts)['bone'] = 'chest,upperarm.%s,lowerarm.%s' % (side, side)
+
+
+# ---- enemies ----------------------------------------------------------------------------------------------
+
+def glow_eyes(matname, brows=True):
+    """The face's eyes in a glowing material, without the shine dots (dead or monstrous eyes); brows=False drops them."""
+    for o in list(zcoll().objects):
+        if o.name.startswith('EyeShine') or (not brows and o.name.startswith('Brow')):
+            bpy.data.objects.remove(o, do_unlink=True)
+        elif o.name.startswith('Eye'):
+            o.data.materials[0] = mat(matname)
+
+
+def axe(side='r', name='Axe', idle_dir=(0.1, -0.2, 1), head='Iron', edge='Steel', haft='Wood', size=1.0):
+    """A bearded axe: haft up from the fist, the blade facing forward in the idle pose."""
+    g, H, X, T, b = hand_frame(side, idle_dir, (0, -1, 0))
+    k = size
+    loft(name + 'Haft', [g - H * 0.15 * k, g + H * 0.75 * k], [(0.028 * k, 0.028 * k)] * 2, haft, seg=8, subsurf=0,
+         up=tuple(X), bone=b)
+    basis = frame_basis(X, H, T)
+    box(name + 'Head', g + H * 0.64 * k + X * 0.09 * k, (0.18 * k, 0.16 * k, 0.035 * k), head, subsurf=0,
+        bevel=0.01, bone=b, basis=basis)
+    box(name + 'Edge', g + H * 0.62 * k + X * 0.19 * k, (0.05 * k, 0.30 * k, 0.03 * k), edge, subsurf=0, bevel=0.01,
+        bone=b, basis=basis)
+    return g, H, X, T, b
+

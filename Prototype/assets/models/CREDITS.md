@@ -22,6 +22,11 @@ three.js r170 (MIT), vendored in `vendor/three/` with its licence.
   `Valkyrie`, `Freyja`, `Odin`, `Medjay`, `Isis`, `Set`, `Sekhmet`, `Ra` `.gltf.json`): modelled for this game in
   Blender 5.3 (sources in `../../../Art/<Name>/`, built by the scripts in `../../../Art/BlenderScripts/`, all in
   `../../../Art/Characters.blend`), skinned to KayKit's Rig_Medium (CC0, above) so they share the KayKit animation clips.
+- The enemies (`Shade`, `Harpy`, `Spartoi`, `Golem`, `Titan`, `Berserker`, `Draugr`, `Jotunn`, `Mummy`, `Priest`,
+  `Bearer` `.gltf.json`): modelled for this game in Blender 5.3 like the units (sources in `../../../Art/<Name>/`, built by
+  `../../../Art/BlenderScripts/<name>_build.py`, also in `../../../Art/Characters.blend`), skinned to KayKit's Rig_Medium.
+- The animal enemies (`Wolf`, `Locust`, `Scarab`, `Apep` `.gltf.json`): modelled for this game in Blender 5.3 like the pets
+  (sources in `../../../Art/Critters/`, built by `../../../Art/BlenderScripts/critters_build.py` and `make_critter.py`).
 - The pets (`PetGryphon`, `PetRatatoskr`, `PetKitten` `.gltf.json`): modelled for this game in Blender 5.3 (sources in
   `../../../Art/Pets/`, built by `../../../Art/BlenderScripts/pets_build.py`, also in `../../../Art/Characters.blend`).
 - The map kit (`MapKit.gltf.json`: altars, rift, gates, bench and decor; the island and road are made in `src/mapview.js`):

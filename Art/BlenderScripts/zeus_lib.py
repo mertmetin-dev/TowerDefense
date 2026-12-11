@@ -46,7 +46,13 @@ PALETTE = {
     'LeatherDark': 0x5b3a26,
     'Slate': 0x3b4c63,
     'SlateDark': 0x2a3647,
+    # Enemies
+    'Corpse': 0x8ea69c, 'GraveHair': 0xb9c0bd, 'WightEye': 0x7fe8ff, 'Rust': 0x8a5a3c, 'RustMail': 0x6e6862,
+    'Shroud': 0x3d4a4c, 'ShroudDark': 0x2a3335, 'GraveWood': 0x5c5446,
 }
+
+# Materials that glow (unlit and full bright in the game). A build file can add its own.
+GLOWS = {'Bolt', 'EyeGold', 'Sun', 'Amber', 'WightEye'}
 
 
 def srgb(h):
@@ -70,7 +76,7 @@ def mat(name):
         bsdf.inputs['Base Color'].default_value = col
         bsdf.inputs['Roughness'].default_value = 0.75
         bsdf.inputs['Metallic'].default_value = 0.0
-        if name in ('Bolt', 'EyeGold', 'Sun', 'Amber'):
+        if name in GLOWS:
             bsdf.inputs['Emission Color'].default_value = col
             bsdf.inputs['Emission Strength'].default_value = 3.0
     return m

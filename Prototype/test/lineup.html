@@ -5,7 +5,7 @@
   <base href="../">
   <title>Pantheon TD: character lineup</title>
   <!-- Dev page: every unit's portrait (as the UI shows it) and its 3D figure. Serve Prototype/ and open /test/lineup.html.
-       ?pets shows the companion pets instead, still and mid-stride. -->
+       ?pets shows the companion pets instead, still and mid-stride; ?enemies every enemy mid-walk, one row per realm. -->
   <script type="importmap">
     { "imports": { "three": "./vendor/three/build/three.module.min.js" } }
   </script>
@@ -40,6 +40,11 @@
 
     renderer.onReady = () => {
       const box = document.getElementById('icons');
+      if (params.has('enemies')) {
+        drawEnemies();
+        document.body.dataset.ready = '1';
+        return;
+      }
       if (params.has('pets')) {
         for (const pet of PETS) {
           const fig = document.createElement('figure');
@@ -96,6 +101,41 @@
       const camera = new THREE.PerspectiveCamera(30, 1500 / 760, 0.1, 100);
       camera.position.set(0, 4, 7.5);
       camera.lookAt(0, 0.3, 0);
+      gl.render(scene, camera);
+    }
+
+    // Every enemy as the game shows it, mid-walk, one row per realm (big ones and bosses last).
+    function drawEnemies() {
+      const canvas = document.getElementById('stage');
+      const gl = new THREE.WebGLRenderer({ canvas, antialias: true });
+      gl.setSize(1500, 760, false);
+      gl.setClearColor(0x3a3448);
+      const scene = new THREE.Scene();
+      scene.add(new THREE.HemisphereLight(0xeaf2ff, 0x8a7a68, 1.0));
+      const sun = new THREE.DirectionalLight(0xfff4e4, 1.9);
+      sun.position.set(-7, 12, 6);
+      scene.add(sun);
+      const box = document.getElementById('icons');
+      const camera = new THREE.PerspectiveCamera(30, 1500 / 760, 0.1, 100);
+      camera.position.set(0, 5.5, 12.5);
+      camera.lookAt(0, 0.4, 0);
+      order.forEach((realm, row) => {
+        data.enemies.filter((def) => def.realm === realm).forEach((def, col) => {
+          const view = renderer.makeEnemyView({ uid: col, def });
+          view.root.position.set(col * 2.0 - 5, 0, row * 2.6 - 2.6);
+          view.root.rotation.y = Number(params.get('yaw') || 0.35);
+          // &bars shows the hp bars, to check they clear the model.
+          view.hp.group.visible = params.has('bars');
+          view.hp.set(0.6);
+          view.hp.group.quaternion.copy(camera.quaternion).premultiply(view.root.quaternion.clone().invert());
+          scene.add(view.root);
+          if (view.animator) view.animator.mixer.setTime(Number(params.get('t') || 0.4));
+          if (view.critter) view.critter.update(Number(params.get('t') || 0.4));
+          const label = document.createElement('figure');
+          label.textContent = `${realm}: ${def.name}`;
+          box.appendChild(label);
+        });
+      });
       gl.render(scene, camera);
     }
 
