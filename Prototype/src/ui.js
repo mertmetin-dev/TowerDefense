@@ -998,14 +998,17 @@ export class UI {
       const card = this.make('button', 'encounter');
       if (encounter.boss) card.classList.add('boss');
       const counts = new Map();
+      const traits = new Map(); // name -> what its special rule does
       for (const group of encounter.groups) {
-        const name = game.enemyDefs[group.enemy].name;
-        counts.set(name, (counts.get(name) || 0) + group.count);
+        const def = game.enemyDefs[group.enemy];
+        counts.set(def.name, (counts.get(def.name) || 0) + group.count);
+        if (def.desc) traits.set(def.name, def.desc);
       }
       const enemies = [...counts].map(([name, count]) => `${count} ${name}`).join(' · ');
+      const notes = [...traits].map(([name, desc]) => `<small class="trait-note"><b>${name}:</b> ${desc}</small>`).join('');
       const threat = '●'.repeat(encounter.threat) + '○'.repeat(3 - encounter.threat);
       const reward = encounter.reward ? `Reward: ${describeReward(game.effectiveReward(encounter.reward))}` : encounter.boss ? 'Boss wave' : 'No reward';
-      card.innerHTML = `<span class="row"><b>${encounter.name} <kbd>${index + 1}</kbd></b><em title="Threat">${threat}</em></span><small>${enemies}</small><span class="reward">${reward}</span>`;
+      card.innerHTML = `<span class="row"><b>${encounter.name} <kbd>${index + 1}</kbd></b><em title="Threat">${threat}</em></span><small>${enemies}</small>${notes}<span class="reward">${reward}</span>`;
       card.addEventListener('click', () => this.startWave(index));
       options.append(card);
     });
@@ -1013,6 +1016,13 @@ export class UI {
     const back = this.make('button', 'subtle', 'Back to the shop');
     back.addEventListener('click', () => this.closeWaveChoice());
     panel.append(back);
+  }
+
+  beginRun() {
+    this.game.reset(this.meta.runOptions(this.loadout));
+    this.screen = 'run';
+    this.select(null);
+    this.dirty = true;
   }
 
   renderModal() {
@@ -1122,9 +1132,7 @@ export class UI {
 
     const start = this.make('button', 'primary', state.runs ? 'Begin a new run' : 'Begin your first run');
     start.addEventListener('click', () => {
-      game.reset(meta.runOptions(this.loadout));
-      this.screen = 'run';
-      this.select(null);
+      this.beginRun();
     });
     panel.append(start);
 

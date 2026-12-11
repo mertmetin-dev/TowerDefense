@@ -288,6 +288,8 @@ button.subtle { background: transparent; border-color: transparent; color: var(-
 .encounter.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
 .encounter.boss { border-color: #ff5c8a; grid-column: 1 / -1; }
 .encounter.boss.selected { box-shadow: 0 0 0 2px #ff5c8a inset; }
+.encounter .trait-note { font-size: 11px; color: var(--muted); }
+.encounter .trait-note b { color: var(--text, #e8e8ef); font-weight: 600; }
 
 #toast {
   position: fixed;

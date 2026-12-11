@@ -1,5 +1,6 @@
 // Core game state and rules. No DOM access, so it also runs headless in Node (see test/sim.mjs).
 import { Path } from './path.js';
+import { generateMap } from './mapgen.js';
 
 const byId = (list) => Object.fromEntries(list.map((item) => [item.id, item]));
 
@@ -34,8 +35,8 @@ export class Game {
     this.data = data;
     this.rng = rng;
     this.cfg = data.config;
-    this.map = data.map;
-    this.path = new Path(data.map.path);
+    // A run with a realm gets a generated layout only when the view can draw one (the 3D map is still fixed).
+    this.proceduralMaps = false;
     this.unitDefs = byId(data.units);
     this.traitDefs = byId(data.traits);
     this.enemyDefs = byId(data.enemies);
@@ -77,9 +78,26 @@ export class Game {
 
   // ---- setup --------------------------------------------------------------
 
+  // The enemy pantheons a run can be fought against: one per pantheon trait.
+  get realms() {
+    return this.data.traits.filter((trait) => trait.kind === 'pantheon');
+  }
+
+  // A realm at random, other than `except`.
+  randomRealm(except = null) {
+    const pool = this.realms.filter((realm) => realm.id !== except);
+    return pool[Math.floor(this.rng() * pool.length)].id;
+  }
+
   // options come from Meta.runOptions(): { power, blessingPool, startEffect }. Empty = no meta progress.
+  // options.realm fixes the first realm (tests); a run otherwise starts in one at random.
+  // The layout is drawn once per run (with proceduralMaps on) and stays when the realm changes:
+  // a new realm only changes how the land looks, so the player's placement holds.
   reset(options = {}) {
     const cfg = this.cfg;
+    this.realm = options.realm || this.randomRealm();
+    this.map = (this.proceduralMaps && generateMap(this.rng, this.data.map)) || this.data.map;
+    this.path = new Path(this.map.path);
     this.abilities = this.buildAbilities();
     this.power = this.buildPower(options.power);
     this.devotion = 0;
@@ -477,9 +495,10 @@ export class Game {
   prepareNextWave() {
     const number = this.wave + 1;
     const waves = this.data.waves;
-    let fixedId = waves.fixed[number];
+    const realm = waves.realms[this.realm]; // the realm's first wave and boss cycle
+    let fixedId = realm.fixed[number];
     if (!fixedId && this.isBossWave(number)) {
-      fixedId = waves.bossCycle[(number / waves.bossEvery - 1) % waves.bossCycle.length];
+      fixedId = realm.bossCycle[(number / waves.bossEvery - 1) % realm.bossCycle.length];
     }
     if (fixedId) {
       this.encounterOptions = [this.encounterDefs[fixedId]];
@@ -487,7 +506,7 @@ export class Game {
       return;
     }
     const stage = waves.stages.find((entry) => number >= entry.fromWave && (entry.toWave === null || number <= entry.toWave));
-    const pool = this.data.waves.encounters.filter((encounter) => encounter.stage === stage.id);
+    const pool = this.data.waves.encounters.filter((encounter) => encounter.stage === stage.id && encounter.realm === this.realm);
     const fresh = pool.filter((encounter) => !this.usedEncounters.includes(encounter.id));
     const source = fresh.length >= 2 ? fresh : pool;
     const options = [];
@@ -534,6 +553,7 @@ export class Game {
       unit.cooldown = 0;
       unit.stacks = 0;
       unit.hasteUntil = 0;
+      unit.frozenUntil = 0;
     }
     this.phase = 'wave';
     this.emit(encounter.boss ? 'bossStarted' : 'waveStarted');
@@ -550,6 +570,7 @@ export class Game {
     while (this.spawnQueue.length && this.spawnQueue[0].at <= this.waveTime) {
       this.spawnEnemy(this.spawnQueue.shift().enemy);
     }
+    this.enemyTraits(dt);
     this.moveEnemies(dt);
     if (this.phase !== 'wave') return; // the run was lost this frame
     this.updateUnits(dt);
@@ -558,7 +579,8 @@ export class Game {
     if (!this.spawnQueue.length && !this.enemies.length) this.endWave();
   }
 
-  spawnEnemy(id) {
+  // dist: where on the road it appears (split and summoned enemies appear where their parent is).
+  spawnEnemy(id, dist = 0) {
     const def = this.enemyDefs[id];
     const hp = def.hp * this.waveHpScale();
     this.enemies.push({
@@ -566,7 +588,13 @@ export class Game {
       def,
       hp,
       maxHp: hp,
-      dist: 0,
+      dist,
+      shield: def.shield || 0, // hits it ignores outright
+      revived: false,
+      lastHitAt: this.waveTime,
+      speedBonus: 0, // pack: grows as packmates fall
+      nextCastAt: this.waveTime + (def.freeze?.every ?? def.summon?.every ?? 0),
+      nextPulseAt: this.waveTime,
       slow: 0,
       slowUntil: 0,
       stunUntil: 0,
@@ -577,11 +605,73 @@ export class Game {
     });
   }
 
+  // Speed now: base, packmates lost, enrage, slow.
+  enemySpeed(enemy) {
+    const def = enemy.def;
+    const slow = enemy.slowUntil > this.waveTime ? enemy.slow : 0;
+    const enraged = def.enrage && enemy.hp / enemy.maxHp < def.enrage.below;
+    return def.speed * (1 + enemy.speedBonus) * (enraged ? def.enrage.speed : 1) * (1 - slow);
+  }
+
+  // What enemies do besides walking: regenerate, heal others, freeze units, summon.
+  enemyTraits(dt) {
+    const now = this.waveTime;
+    for (const enemy of [...this.enemies]) {
+      if (!enemy.alive) continue;
+      const def = enemy.def;
+      if (def.regen && now - enemy.lastHitAt >= def.regen.delay) {
+        enemy.hp = Math.min(enemy.maxHp, enemy.hp + enemy.maxHp * def.regen.perSecond * dt);
+      }
+      if (enemy.stunUntil > now) continue;
+      const pos = this.enemyPos(enemy);
+      if (def.heal) {
+        for (const other of this.enemiesInRadius(pos, def.heal.radius)) {
+          if (other !== enemy) other.hp = Math.min(other.maxHp, other.hp + other.maxHp * def.heal.perSecond * dt);
+        }
+        if (now >= enemy.nextPulseAt) {
+          enemy.nextPulseAt = now + 1;
+          this.enemyEffect('heal', pos, def.heal.radius, '#7de39a');
+        }
+      }
+      if (def.freeze && now >= enemy.nextCastAt) {
+        enemy.nextCastAt = now + def.freeze.every;
+        const index = this.nearestUnitPad(pos, def.freeze.range);
+        if (index !== -1) {
+          this.board[index].frozenUntil = now + def.freeze.duration;
+          this.enemyEffect('freeze', this.padPos(index), this.map.padRadius, '#9fe3ff', index);
+        }
+      }
+      if (def.summon && now >= enemy.nextCastAt) {
+        enemy.nextCastAt = now + def.summon.every;
+        for (let i = 0; i < def.summon.count; i++) this.spawnEnemy(def.summon.enemy, Math.max(0, enemy.dist - 10 - i * 12));
+        this.enemyEffect('summon', pos, def.radius * 2, def.color);
+      }
+    }
+  }
+
+  nearestUnitPad(point, range) {
+    let best = -1;
+    let bestDist = range;
+    this.board.forEach((unit, index) => {
+      if (!unit) return;
+      const pos = this.padPos(index);
+      const d = Math.hypot(pos.x - point.x, pos.y - point.y);
+      if (d <= bestDist) {
+        best = index;
+        bestDist = d;
+      }
+    });
+    return best;
+  }
+
+  enemyEffect(type, point, radius, color, pad) {
+    this.pushEffect({ type: 'ring', x: point.x, y: point.y, r: radius, color, ttl: 0.45, max: 0.45, source: { kind: 'enemy', type, pad } });
+  }
+
   moveEnemies(dt) {
     for (const enemy of this.enemies) {
       if (!enemy.alive || enemy.stunUntil > this.waveTime) continue;
-      const slow = enemy.slowUntil > this.waveTime ? enemy.slow : 0;
-      enemy.dist += enemy.def.speed * (1 - slow) * dt;
+      enemy.dist += this.enemySpeed(enemy) * dt;
       if (enemy.dist < this.path.length) continue;
       enemy.alive = false;
       this.lives -= enemy.def.lives;
@@ -597,7 +687,7 @@ export class Game {
 
   updateUnits(dt) {
     this.board.forEach((unit, index) => {
-      if (!unit) return;
+      if (!unit || unit.frozenUntil > this.waveTime) return; // frozen units neither attack nor recover
       const def = this.unitDefs[unit.id];
       const pos = this.padPos(index);
       const stats = this.unitStats(unit);
@@ -631,7 +721,14 @@ export class Game {
     this.wave++;
     this.enemies = [];
     const encounter = this.currentEncounter;
-    if (encounter.boss) this.bossesDefeated++;
+    if (encounter.boss) {
+      this.bossesDefeated++;
+      // The realm's boss has fallen: the next waves come from another realm.
+      this.realm = this.randomRealm(this.realm); // the waves change; the layout stays
+      const foes = this.data.enemies.filter((enemy) => enemy.realm === this.realm && !enemy.minion && !enemy.boss);
+      this.emit('realmChanged', this.realm);
+      this.toast(`New foes approach: ${foes.map((enemy) => enemy.name).join(' · ')}`);
+    }
     if (this.totalWaves && this.wave >= this.totalWaves) {
       this.finish('win');
       return;
@@ -737,13 +834,19 @@ export class Game {
     const death = this.memberTrait(def, 'death');
     if (death && enemy.alive) {
       this.applySlow(enemy, death.slow, 1.5);
-      if (!enemy.def.boss && enemy.hp / enemy.maxHp < death.execute) this.kill(enemy, unit);
+      if (!enemy.def.boss && enemy.hp / enemy.maxHp < death.execute) this.kill(enemy, unit, true);
     }
   }
 
   // Returns true if the enemy died.
   damage(enemy, rawDamage, unit, ignoreArmor = false) {
     if (!enemy.alive) return false;
+    enemy.lastHitAt = this.waveTime;
+    if (enemy.shield > 0) {
+      enemy.shield--; // the shield takes the whole hit
+      if (!enemy.shield) this.enemyEffect('shieldBreak', this.enemyPos(enemy), enemy.def.radius * 1.6, '#d9c27a');
+      return false;
+    }
     const exposed = enemy.shredUntil > this.waveTime; // hit by an Egyptian member lately
     const shred = exposed ? enemy.shred : 0;
     const amplify = exposed ? enemy.amplify : 0;
@@ -753,7 +856,7 @@ export class Game {
     enemy.hp -= amount;
     if (enemy.hp > 0) return false;
     this.kill(enemy, unit);
-    return true;
+    return !enemy.alive; // a revive keeps it on its feet
   }
 
   // Damage meter: unit damage per wave; unit null is the patron power.
@@ -774,12 +877,28 @@ export class Game {
     return { wave: this.wave + 1, rows, power: this.powerDamage };
   }
 
-  kill(enemy, unit) {
+  // execute: killed by an execute (Death, Anubis), which also stops a revive.
+  kill(enemy, unit, execute = false) {
+    const def = enemy.def;
+    if (def.revive && !enemy.revived && !execute) {
+      enemy.revived = true;
+      enemy.hp = enemy.maxHp * def.revive;
+      this.enemyEffect('revive', this.enemyPos(enemy), def.radius * 2, def.color);
+      return;
+    }
     // An execute kills with HP left: that HP counts as the killer's damage.
     this.creditDamage(unit, Math.max(0, enemy.hp));
     enemy.alive = false;
     enemy.hp = 0;
     this.gainDevotion(enemy);
+    if (def.split) {
+      for (let i = 0; i < def.split.count; i++) this.spawnEnemy(def.split.enemy, Math.max(0, enemy.dist - i * 8));
+    }
+    if (def.pack) {
+      for (const mate of this.enemies) {
+        if (mate.alive && mate.def.id === def.id) mate.speedBonus = Math.min(def.pack.max, mate.speedBonus + def.pack.speed);
+      }
+    }
     if (unit) {
       const norse = this.memberTrait(this.unitDefs[unit.id], 'norse');
       if (norse) unit.stacks += norse;
@@ -790,6 +909,7 @@ export class Game {
   }
 
   applySlow(enemy, amount, duration) {
+    if (enemy.def.flying) return; // nothing holds back a flyer
     const active = enemy.slowUntil > this.waveTime;
     enemy.slow = active ? Math.max(enemy.slow, amount) : amount;
     enemy.slowUntil = Math.max(enemy.slowUntil, this.waveTime + duration);
@@ -861,7 +981,7 @@ export class Game {
       case 'pushBack': {
         if (!target) break;
         const killed = this.damage(target, power, unit);
-        if (!killed && !target.def.boss) target.dist = Math.max(0, target.dist - ability.distance);
+        if (!killed && !target.def.boss && !target.def.flying) target.dist = Math.max(0, target.dist - ability.distance);
         this.addLine(pos, point, color, 4);
         break;
       }
@@ -909,7 +1029,7 @@ export class Game {
   areaJudgement(point, ability, damage, unit, color) {
     for (const enemy of this.enemiesInRadius(point, ability.radius)) {
       if (enemy.def.boss) this.damage(enemy, enemy.maxHp * ability.bossPercent, unit, true);
-      else if (enemy.hp / enemy.maxHp < ability.executeBelow) this.kill(enemy, unit);
+      else if (enemy.hp / enemy.maxHp < ability.executeBelow) this.kill(enemy, unit, true);
       else this.damage(enemy, damage, unit);
     }
     this.addRing(point, ability.radius, color);

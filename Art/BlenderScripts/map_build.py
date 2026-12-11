@@ -1,9 +1,9 @@
-# The game map as one low-poly model: the island (terrain and cliffs), the road, the twelve altars, the rift
-# where enemies come from, the exit gate, the bench deck and the decor of the three lands.
-# It reads Prototype/data/map.json and the bench size from config.json, so re-run make_map.py after changing either.
+# The map kit: every piece the game builds its maps from, each as its own object (an empty named Kit_<Piece>
+# with its parts under it), built at the origin. The game (Prototype/src/mapview.js) lays out the island, the road
+# and its curbs from the run's layout and places these pieces on it, in the look of the realm being fought.
 # Map units -> Blender: X = (x - w/2) / 40, Y = (h/2 - y) / 40 (the game's toWorld, with Blender's -Y as south).
-# Pieces that share a material are batched into one mesh each. Separate on purpose: AltarTop<i> (the game greys it
-# out when the board is full) and the Obstacle<i> empties (custom property r, in map units) that the pets walk round.
+# Kit_<Piece> carries custom property r: the radius (map units) the pets walk round, 0 for none.
+# Altars have their top as a separate part named Kit_Altar<Realm>_Top (the game greys it out when the board is full).
 import bpy, bmesh, math, json, random
 from mathutils import Vector, Matrix
 
@@ -14,7 +14,6 @@ S = 1 / 40
 CX, CY = MAP["width"] / 2, MAP["height"] / 2
 BENCH_ROW_Y, BENCH_STEP, BENCH_CENTER_X = 86, 72, 235   # as in render3d.js
 ALTAR_TOP = 0.36
-NORSE_UNTIL, GREEK_UNTIL = 180, 420                     # the game's BANDS
 
 PALETTE.update({
     'MapSnow': 0xe8eff3, 'MapSnow2': 0xd5e0e7, 'MapGrass': 0xa4c96e, 'MapGrass2': 0x8fb95e, 'MapSand': 0xf0d28c,
@@ -33,10 +32,6 @@ rng = random.Random(7)
 
 def W(x, y, z=0.0):
     return Vector(((x - CX) * S, (CY - y) * S, z))
-
-
-def zone(y):
-    return 'norse' if y < NORSE_UNTIL else 'greek' if y < GREEK_UNTIL else 'egypt'
 
 
 # ---- batching -------------------------------------------------------------------------------------------------
@@ -103,174 +98,11 @@ def flush():
     return out
 
 
-# ---- island ---------------------------------------------------------------------------------------------------
-
-ISL_C = Vector((0, -1.05))
-ISL_H = Vector((9.3, 11.95))
-ISL_R = 2.2
-
-
-def coast(X, Y):
-    """Signed distance to the coastline (negative on land), a rounded rectangle with a wavy edge."""
-    q = Vector((abs(X - ISL_C.x) - (ISL_H.x - ISL_R), abs(Y - ISL_C.y) - (ISL_H.y - ISL_R)))
-    d = Vector((max(q.x, 0), max(q.y, 0))).length + min(max(q.x, q.y), 0) - ISL_R
-    a = math.atan2(Y - ISL_C.y, X - ISL_C.x)
-    return d + 0.28 * math.sin(3 * a + 0.5) + 0.18 * math.sin(7 * a + 1.3) + 0.1 * math.sin(13 * a + 2.1)
-
-
-FLAT_X, FLAT_N, FLAT_S = 7.25, (CY + 30) * S, (CY - MAP["height"] - 140) * S   # the flat play area and bench
-
-
-def height(X, Y):
-    e = max(abs(X) - FLAT_X, Y - FLAT_N, FLAT_S - Y, 0.0)
-    if e <= 0:
-        return 0.0
-    hill = 0.35 + 0.3 * math.sin(X * 1.3 + Y * 0.7) * math.cos(Y * 0.9 - X * 0.4)
-    y = CY - Y / S
-    hill *= 1.4 if zone(y) == 'norse' else 0.8 if zone(y) == 'greek' else 0.9
-    edge = min(1.0, max(0.0, -coast(X, Y) / 1.2))
-    return min(e, 1.0) * hill * edge
-
-
-def ground_mat(X, Y, k):
-    y = CY - Y / S + 14 * math.sin(X * 1.7) + 8 * math.sin(X * 4.1 + 1)
-    base = {'norse': 'MapSnow', 'greek': 'MapGrass', 'egypt': 'MapSand'}[zone(y)]
-    return base + '2' if (k * 2654435761) % 100 < 17 else base
-
-
-def cliff_mat(Y):
-    return {'norse': 'CliffNorse', 'greek': 'CliffGreek', 'egypt': 'CliffSand'}[zone(CY - Y / S)]
-
-
-def build_island():
-    step = 0.5
-    nx, ny = int(20.4 / step), int(26.4 / step)
-    x0, y0 = -10.2, -13.9
-    bm = bmesh.new()
-    grid = [[bm.verts.new((x0 + i * step, y0 + j * step, 0)) for i in range(nx + 1)] for j in range(ny + 1)]
-    faces = []
-    for j in range(ny):
-        for i in range(nx):
-            quad = (grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i])
-            cx = sum(v.co.x for v in quad) / 4
-            cy = sum(v.co.y for v in quad) / 4
-            if coast(cx, cy) < 0:
-                # Alternate the diagonal for a low-poly look.
-                if (i + j) % 2:
-                    faces.append(bm.faces.new((quad[0], quad[1], quad[2])))
-                    faces.append(bm.faces.new((quad[0], quad[2], quad[3])))
-                else:
-                    faces.append(bm.faces.new((quad[0], quad[1], quad[3])))
-                    faces.append(bm.faces.new((quad[1], quad[2], quad[3])))
-    for v in [v for v in bm.verts if not v.link_faces]:
-        bm.verts.remove(v)
-    bm.verts.ensure_lookup_table()
-    # Snap the coast onto the curve, jitter the rest a little off the grid, then raise the land round the play area.
-    boundary = {v for e in bm.edges if len(e.link_faces) == 1 for v in e.verts}
-    for v in bm.verts:
-        X, Y = v.co.x, v.co.y
-        if v in boundary:
-            for _ in range(3):
-                d = coast(X, Y)
-                gx = (coast(X + 0.01, Y) - coast(X - 0.01, Y)) / 0.02
-                gy = (coast(X, Y + 0.01) - coast(X, Y - 0.01)) / 0.02
-                g = max(math.hypot(gx, gy), 1e-6)
-                X -= d * gx / g / g
-                Y -= d * gy / g / g
-        elif abs(X) > FLAT_X + 0.3 or Y > FLAT_N + 0.3 or Y < FLAT_S - 0.3:
-            X += rng.uniform(-0.12, 0.12)
-            Y += rng.uniform(-0.12, 0.12)
-        v.co = Vector((X, Y, height(X, Y)))
-    # Cliffs: two rings stepping down and out from the coast.
-    edges = [e for e in bm.edges if len(e.link_faces) == 1]
-    cliff_faces = []
-    for drop, out in ((0.6, 0.22), (1.25, 0.3)):
-        ret = bmesh.ops.extrude_edge_only(bm, edges=edges)
-        new_verts = [g for g in ret['geom'] if isinstance(g, bmesh.types.BMVert)]
-        cliff_faces += [g for g in ret['geom'] if isinstance(g, bmesh.types.BMFace)]
-        for v in new_verts:
-            X, Y = v.co.x, v.co.y
-            gx = (coast(X + 0.01, Y) - coast(X - 0.01, Y))
-            gy = (coast(X, Y + 0.01) - coast(X, Y - 0.01))
-            g = max(math.hypot(gx, gy), 1e-6)
-            o = out * rng.uniform(0.6, 1.3)
-            v.co = Vector((X + gx / g * o, Y + gy / g * o, v.co.z - drop * rng.uniform(0.85, 1.15)))
-        edges = [g for g in ret['geom'] if isinstance(g, bmesh.types.BMEdge)
-                 and all(v in new_verts for v in g.verts)]
-    # One material per face: the lands on top, rock on the cliffs.
-    names = []
-    slot = {}
-    cliff_set = set(cliff_faces)
-    for k, f in enumerate(bm.faces):
-        c = f.calc_center_median()
-        name = cliff_mat(c.y) if f in cliff_set else ground_mat(c.x, c.y, k)
-        if name not in slot:
-            slot[name] = len(names)
-            names.append(name)
-        f.material_index = slot[name]
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    me = bpy.data.meshes.new('Terrain')
-    bm.to_mesh(me)
-    bm.free()
-    for p in me.polygons:
-        p.use_smooth = False
-    for n in names:
-        me.materials.append(mat(n))
-    ob = bpy.data.objects.new('Terrain', me)
-    zcoll().objects.link(ob)
-
-
-# ---- road -----------------------------------------------------------------------------------------------------
-
-PATH_MATS = {'norse': ('PathNorse', 'CurbNorse'), 'greek': ('PathGreek', 'CurbGreek'), 'egypt': ('PathSand', 'CurbSand')}
-
-
-def path_rects():
-    """Axis-aligned rectangles (map units) covering the road, split where it crosses from one land to the next."""
-    half = MAP["pathWidth"] / 2
-    pts = MAP["path"]
-    rects = []
-    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
-        x0, x1 = min(ax, bx) - half, max(ax, bx) + half
-        y0, y1 = min(ay, by) - half, max(ay, by) + half
-        cuts = [y0] + [c for c in (NORSE_UNTIL, GREEK_UNTIL) if y0 < c < y1] + [y1]
-        for a, b in zip(cuts, cuts[1:]):
-            rects.append((x0, a, x1, b))
-    return rects
-
-
-def on_road(x, y, rects, margin=0.0):
-    return any(r[0] - margin <= x <= r[2] + margin and r[1] - margin <= y <= r[3] + margin for r in rects)
-
-
-def build_road():
-    rects = path_rects()
-    for (x0, y0, x1, y1) in rects:
-        z = zone((y0 + y1) / 2)
-        c = W((x0 + x1) / 2, (y0 + y1) / 2, 0.0)
-        block(PATH_MATS[z][0], c, ((x1 - x0) * S, (y1 - y0) * S, 0.06))
-    # Pebble curbs along both edges, skipping where another stretch of road runs on.
-    half = MAP["pathWidth"] / 2 + 3
-    pts = MAP["path"]
-    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
-        L = math.hypot(bx - ax, by - ay)
-        dx, dy = (bx - ax) / L, (by - ay) / L
-        n = int(L / 17)
-        for k in range(n + 1):
-            for s in (1, -1):
-                x = ax + dx * L * k / n + -dy * half * s
-                y = ay + dy * L * k / n + dx * half * s
-                if on_road(x, y, rects, -1) or not (-60 < y < MAP["height"] + 40):
-                    continue
-                r = rng.uniform(0.1, 0.14)
-                lump(PATH_MATS[zone(y)][1], W(x, y, 0.02), r, (1.2, 1.0, 0.6), sub=0, jitter=0.15)
-
-
 # ---- altars ---------------------------------------------------------------------------------------------------
 
-def altar(i, x, y):
-    p = W(x, y)
-    z = zone(y)
+def altar(realm):
+    p = W(CX, CY)
+    z = realm
     top_bm = bmesh.new()
     if z == 'norse':
         # Rough stone drum with a ring of glowing runes and snow on the rim.
@@ -291,21 +123,20 @@ def altar(i, x, y):
         prism('Royal', p + Vector((0, 0, 0.13)), 0.655, 0.655, 0.04, seg=12)
         prism('Marble', p + Vector((0, 0, 0.22)), 0.62, 0.6, ALTAR_TOP - 0.22, seg=12, bm=top_bm)
         top = 'Marble'
-    else:
+    else:  # egyptian
         # Sandstone block with a lapis band and a gold top.
         prism('SandstoneDark', p, 0.8, 0.74, 0.12, seg=4, rz=math.pi / 4)
         prism('Sandstone', p + Vector((0, 0, 0.12)), 0.7, 0.66, 0.12, seg=4, rz=math.pi / 4)
         prism('Royal', p + Vector((0, 0, 0.2)), 0.665, 0.665, 0.035, seg=4, rz=math.pi / 4)
         prism('Gold', p + Vector((0, 0, 0.235)), 0.62, 0.58, ALTAR_TOP - 0.235, seg=8, bm=top_bm)
         top = 'Gold'
-    finish('AltarTop%d' % i, top_bm, top, smooth=False)
+    return finish('Kit_Altar%s_Top' % realm.capitalize(), top_bm, top, smooth=False)
 
 
 # ---- spawn rift, exit gate, bench ------------------------------------------------------------------------------
 
 def rift():
-    x, y = MAP["path"][0]
-    p = W(x, max(y, -10))
+    p = W(CX, CY)
     # A ring of dark standing stones round the portal (the game draws its glowing core).
     for k in range(10):
         a = 2 * math.pi * (k + 0.5) / 10
@@ -318,9 +149,8 @@ def rift():
             prism('RiftGlow', q, 0.07, 0.0, 0.25 + 0.1 * (k % 2), seg=4, rz=rng.uniform(0, 3), rx=rng.uniform(-0.3, 0.3))
 
 
-def gate():
-    x, y = MAP["path"][-1]
-    p = W(x, min(y, MAP["height"] + 10))
+def gate_egyptian():
+    p = W(CX, CY)
     for s in (1, -1):
         c = p + Vector((s * 0.95, 0, 0))
         prism('Sandstone', c, 0.5, 0.36, 1.7, seg=4, rz=math.pi / 4)
@@ -502,65 +332,98 @@ def oasis(x, y, s=1.0):
     obstacle(x, y, 44 * s)
 
 
-def build_decor():
-    # Norse (north): snowy pines, rocks, rune stones, snow drifts.
-    for x, y, s in ((-30, 40, 0.8), (-50, 150, 0.9), (585, 30, 0.85), (600, 135, 0.75), (28, 92, 0.55),
-                    (-20, -45, 0.7), (575, -45, 0.7), (330, -55, 0.65), (470, -50, 0.55), (180, -55, 0.6)):
-        pine(x, y, s)
-    for x, y, s in ((250, 14, 0.6), (525, 85, 0.75), (-60, 95, 0.7), (400, -35, 0.5), (40, 165, 0.45)):
-        rock(x, y, s, snow=True)
-    runestone(-5, 10, 0.9, 0.3)
-    runestone(560, 175, 0.8, -0.4)
-    for x, y, s in ((60, -50, 0.8), (-60, 0, 0.9), (610, 80, 0.8), (130, 30, 0.45), (520, 10, 0.5)):
-        snow_mound(x, y, s)
-    # Greek (middle): a ruined shrine, columns, olives and cypresses on the meadow.
-    temple(-25, 300, 0.0)
-    column(590, 380, 1.2, broken=True)
-    column(575, 250, 2.0)
-    olive(600, 320, 0.7)
-    olive(-45, 400, 0.6)
-    for x, y, s in ((-55, 215, 0.7), (610, 210, 0.65), (540, 415, 0.6), (35, 390, 0.5)):
-        cypress(x, y, s)
-    for x, y in ((30, 240), (520, 300), (560, 360), (-60, 360), (20, 330), (510, 240)):
-        bush(x, y, rng.uniform(0.5, 0.8), m=rng.choice(('Olive', 'OliveDark')))
-    # Egyptian (south): pyramids, an oasis with palms, obelisks by the gate.
-    pyramid(-30, 640, 1.2)
-    pyramid(595, 615, 0.85)
-    oasis(90, 600, 0.8)
-    for x, y, s in ((30, 535, 0.7), (150, 640, 0.65), (35, 660, 0.55), (590, 520, 0.7), (-60, 520, 0.6),
-                    (560, 700, 0.6)):
-        palm(x, y, s)
-    obelisk(392, 702, 0.9)
-    obelisk(508, 702, 0.9)
-    for x, y in ((520, 470), (250, 670), (-50, 760), (600, 770), (480, 800)):
-        lump('SandstoneDark', W(x, y, 0.06), 0.16, (1.3, 1.0, 0.6), sub=0)
+def gate_greek():
+    """Two fluted marble columns under a lintel with a blue band and a low pediment."""
+    p = W(CX, CY)
+    for sx in (1, -1):
+        c = p + Vector((sx * 0.95, 0, 0))
+        block('MarbleShade', c + Vector((0, 0, 0.08)), (0.62, 0.62, 0.16))
+        prism('Marble', c + Vector((0, 0, 0.16)), 0.24, 0.21, 1.45, seg=10)
+        block('Marble', c + Vector((0, 0, 1.68)), (0.56, 0.56, 0.14))
+    block('Marble', p + Vector((0, 0, 1.83)), (2.5, 0.6, 0.18))
+    block('Royal', p + Vector((0, -0.31, 1.83)), (2.4, 0.02, 0.06))
+    # Gable: a three-sided prism lying along X, apex up (x flipped so the triangle's tip points up).
+    prism('Marble', p + Vector((-1.25, 0, 2.06)), 1.0, 1.0, 2.5, seg=3, ry=math.pi / 2, scale=(-0.28, 0.35, 1.0))
 
 
-def build_all():
+def gate_norse():
+    """Two rune-cut slate posts, a timber crossbeam with carved ends, snow on top."""
+    p = W(CX, CY)
+    for sx in (1, -1):
+        c = p + Vector((sx * 0.95, 0, 0))
+        prism('Slate', c, 0.32, 0.24, 1.75, seg=5, rz=0.3)
+        for k in range(3):
+            block('RuneGlow', c + Vector((0, -0.25, 0.45 + 0.35 * k)), (0.16, 0.03, 0.05), rz=0.4 if k % 2 else -0.4)
+        lump('Snow', c + Vector((0, 0, 1.78)), 0.2, (1.2, 1.0, 0.45), sub=1, rz=0.0)
+    block('PlankDark', p + Vector((0, 0, 1.62)), (2.7, 0.34, 0.26))
+    block('Plank', p + Vector((0, 0, 1.78)), (2.4, 0.3, 0.08))
+    for sx in (1, -1):
+        prism('PlankDark', p + Vector((sx * 1.38, 0, 1.6)), 0.12, 0.04, 0.45, seg=4, ry=sx * 0.6)
+    lump('Snow', p + Vector((0, 0, 1.86)), 0.28, (4.0, 1.0, 0.35), sub=1, rz=0.0)
+
+
+def runestone_piece(s=1.0):
+    runestone(CX, CY, s)
+
+
+# name: (builder, variants). Variants differ by the random stream (shapes, leaves, lean).
+PIECES = {
+    'Pine': (lambda: pine(CX, CY), 2),
+    'Rock': (lambda: rock(CX, CY), 2),
+    'RockSnow': (lambda: rock(CX, CY, snow=True), 2),
+    'Runestone': (lambda: runestone(CX, CY), 1),
+    'SnowMound': (lambda: snow_mound(CX, CY), 1),
+    'Olive': (lambda: olive(CX, CY), 2),
+    'Cypress': (lambda: cypress(CX, CY), 1),
+    'Column': (lambda: column(CX, CY, 2.0), 1),
+    'ColumnBroken': (lambda: column(CX, CY, 1.2, broken=True), 1),
+    'Temple': (lambda: temple(CX, CY), 1),
+    'Bush': (lambda: bush(CX, CY, 1.0, m='Olive'), 1),
+    'BushDark': (lambda: bush(CX, CY, 1.0, m='OliveDark'), 1),
+    'Palm': (lambda: palm(CX, CY), 2),
+    'Pyramid': (lambda: pyramid(CX, CY), 1),
+    'Obelisk': (lambda: obelisk(CX, CY), 1),
+    'Oasis': (lambda: oasis(CX, CY), 1),
+    'Pebble': (lambda: lump('SandstoneDark', W(CX, CY, 0.06), 0.16, (1.3, 1.0, 0.6), sub=0), 1),
+    'Rift': (rift, 1),
+    'GateGreek': (gate_greek, 1),
+    'GateNorse': (gate_norse, 1),
+    'GateEgyptian': (gate_egyptian, 1),
+}
+
+
+def kit_piece(name, build):
+    """Builds one piece, gathers its parts under an empty Kit_<name>, with its pet radius."""
+    OBSTACLES.clear()
+    build()
+    parts = flush()
+    root = bpy.data.objects.new('Kit_' + name, None)
+    zcoll().objects.link(root)
+    root['r'] = float(max((r for _, _, r in OBSTACLES), default=0.0))
+    for ob in parts:
+        ob.name = 'Kit_%s_%s' % (name, ob.name[3:])  # Map<Material> -> Kit_<name>_<Material>
+        ob.parent = root
+    return root
+
+
+def build_kit():
     clear()
     for o in list(bpy.data.objects):
         if o.type == 'EMPTY' and o.users == 0:
             bpy.data.objects.remove(o)
-    OBSTACLES.clear()
-    build_island()
-    build_road()
-    for i, (x, y) in enumerate(MAP["pads"]):
-        altar(i, x, y)
-    rift()
-    gate()
+    for name, (build, variants) in PIECES.items():
+        for v in range(variants):
+            rng.seed(7 + 101 * v + sum(map(ord, name)))  # fixed per piece and variant
+            kit_piece(name if variants == 1 else '%s%d' % (name, v), build)
+    for realm in ('greek', 'norse', 'egyptian'):
+        top = altar(realm)  # its base parts go to BATCH, the top is finished on its own
+        root = kit_piece('Altar' + realm.capitalize(), lambda: None)
+        top.parent = root
     bench()
-    build_decor()
-    flush()
+    root = kit_piece('Bench', lambda: None)
     for g in GLOW:
         m = bpy.data.materials.get(g)
         bsdf = m and m.node_tree.nodes.get('Principled BSDF')
         if bsdf:
             bsdf.inputs['Emission Color'].default_value = srgb(PALETTE[g])
             bsdf.inputs['Emission Strength'].default_value = 3.0
-    # Obstacles inside the pets' roaming area, for the game.
-    for k, (x, y, r) in enumerate(OBSTACLES):
-        if -40 < x < MAP["width"] + 40 and -40 < y < MAP["height"] + 40:
-            e = bpy.data.objects.new('Obstacle%d' % k, None)
-            e.location = W(x, y)
-            e['r'] = float(r)
-            zcoll().objects.link(e)

@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { Game } from '../src/game.js';
 import { Meta } from '../src/meta.js';
+import { generateMap, measureMap, padsByReach } from '../src/mapgen.js';
 
 const dataDir = new URL('../data/', import.meta.url);
 const load = (name) => JSON.parse(readFileSync(new URL(`${name}.json`, dataDir), 'utf8'));
@@ -220,7 +221,8 @@ function botPrep(game) {
     const benchUnits = game.locate(() => true).filter((e) => e.zone === 'bench').sort((a, b) => value(b.unit) - value(a.unit));
     if (!benchUnits.length) break;
     const best = benchUnits[0];
-    const freePad = game.board.indexOf(null);
+    // Fill the altars that reach the most road first, as a player would.
+    const freePad = (game.botPads ??= padsByReach(game.map)).find((i) => !game.board[i]) ?? -1;
     if (game.boardCount < game.maxUnits && freePad !== -1) {
       game.move(best, { zone: 'board', index: freePad });
       continue;
@@ -259,9 +261,9 @@ function botEquip(game) {
   }
 }
 
-function runBot(seed, gameData = data) {
+function runBot(seed, gameData = data, realm = 'greek') {
   const game = new Game(gameData, seededRng(seed));
-  game.reset({ power: { id: 'thunderbolt', rank: 0 } });
+  game.reset({ power: { id: 'thunderbolt', rank: 0 }, realm });
   let abilityCasts = 0;
   game.on((type) => {
     if (type === 'ability') abilityCasts++;
@@ -289,11 +291,12 @@ function runBot(seed, gameData = data) {
     if (process.env.SIM_LOG) console.log(`seed ${seed} wave ${game.wave} ${game.currentEncounter?.id} ticks=${ticks} lives=${game.lives} enemies=${game.enemies.length} phase=${game.phase}`);
   }
   const traits = game.traits.filter((t) => t.level > 0).map((t) => `${t.def.name}${t.count}`).join(' ');
-  return { seed, result: game.result, wave: game.wave, lives: game.lives, level: game.level, abilityCasts, traits };
+  return { seed, realm, result: game.result, wave: game.wave, lives: game.lives, level: game.level, abilityCasts, traits };
 }
 
 function encounterChecks() {
   const game = new Game(data, seededRng(7));
+  game.reset({ realm: 'greek' });
   check(game.chosenEncounter?.id === 'firstShades', 'wave 1 is fixed and preselected');
 
   // After wave 1 the player gets two early-stage options and must choose.
@@ -321,7 +324,7 @@ function encounterChecks() {
   game.wave = 4;
   game.prepareNextWave();
   check(game.encounterOptions.length === 2 && !game.chosenEncounter, 'wave 5 is a normal wave with a choice');
-  const cycle = data.waves.bossCycle;
+  const cycle = data.waves.realms.greek.bossCycle;
   for (const [number, id] of [[10, cycle[0]], [20, cycle[1]], [30, cycle[2]], [40, cycle[0]]]) {
     game.wave = number - 1;
     game.prepareNextWave();
@@ -334,6 +337,7 @@ function encounterChecks() {
 
   // A blessing reward on a scheduled blessing wave gives two choices in a row.
   const g2 = new Game(data, seededRng(3));
+  g2.reset({ realm: 'greek' });
   g2.board[0] = g2.createUnit('thor', 3);
   g2.recomputeTraits();
   g2.wave = 9; // next wave is 10, a scheduled blessing wave
@@ -454,7 +458,7 @@ function metaChecks() {
 
   // Every unit is available from the first run.
   const game = new Game(data, seededRng(5));
-  game.reset(meta.runOptions({ power: 'thunderbolt' }));
+  game.reset({ ...meta.runOptions({ power: 'thunderbolt' }), realm: 'greek' }); // wave 1: 6 Shades
   const seen = new Set();
   for (let level = 1; level <= 6; level++) {
     game.level = level;
@@ -531,7 +535,155 @@ function metaChecks() {
   check(boosted.gold === data.config.startGold + 5, 'Temple Offering adds 5 starting gold');
 }
 
+// Realms: a run starts in one at random on its own layout, and a fallen boss brings another realm on the same layout.
+function realmChecks() {
+  const starts = new Set(Array.from({ length: 30 }, (_, i) => new Game(data, seededRng(100 + i)).realm));
+  check(starts.size === 3, `runs start in every realm (got ${[...starts].join(', ')})`);
+  const game = new Game(data, seededRng(3));
+  game.proceduralMaps = true;
+  game.reset({ realm: 'norse' });
+  check(game.realm === 'norse' && game.map !== data.map && game.map.pads.length === data.map.pads.length, 'a run gets its own 12-altar layout');
+  check(game.path.points.length === game.map.path.length, 'the road follows the new layout');
+  const fixedView = new Game(data, seededRng(3));
+  fixedView.reset({ realm: 'egyptian' });
+  check(fixedView.map === data.map, 'without procedural maps the hand-made map stays');
+
+  // Clearing the realm's boss moves the run to another realm; the layout and the units stay.
+  game.board[3] = game.createUnit('thor', 3);
+  game.recomputeTraits();
+  game.wave = 9;
+  game.prepareNextWave();
+  const boss = game.chosenEncounter;
+  check(boss?.boss && boss.realm === 'norse', 'wave 10 is the Norse boss');
+  const oldMap = game.map;
+  game.startWave();
+  game.spawnQueue = [];
+  game.enemies = [];
+  game.update(1 / 30);
+  check(game.realm !== 'norse', `after the boss the realm changes (now ${game.realm})`);
+  check(game.map === oldMap && game.board[3]?.id === 'thor', 'the layout stays and the unit keeps its altar');
+  check(game.encounterOptions.every((e) => e.realm === game.realm), 'the next waves come from the new realm');
+  const realmAfterNormal = game.realm;
+  game.chooseEncounter(0);
+  game.startWave();
+  game.spawnQueue = [];
+  game.enemies = [];
+  game.update(1 / 30);
+  check(game.realm === realmAfterNormal, 'a normal wave does not change the realm');
+  // Each realm has its own first wave, boss cycle and encounter pools, and nothing from another realm.
+  for (const realm of ['greek', 'norse', 'egyptian']) {
+    const run = new Game(data, seededRng(4));
+    run.reset({ realm });
+    const rules = data.waves.realms[realm];
+    check(run.chosenEncounter?.id === rules.fixed['1'], `${realm}: wave 1 is ${rules.fixed['1']}`);
+    const seen = new Set();
+    for (let i = 0; i < 60; i++) {
+      run.wave = [1, 4, 8, 12, 18, 25][i % 6];
+      run.usedEncounters = [];
+      run.prepareNextWave();
+      run.encounterOptions.forEach((e) => seen.add(e));
+      run.wave = 10 * (1 + (i % 3)) - 1;
+      run.prepareNextWave();
+      run.encounterOptions.forEach((e) => seen.add(e));
+    }
+    const foreign = [...seen].filter((e) => e.realm !== realm || e.groups.some((g) => data.enemies.find((d) => d.id === g.enemy).realm !== realm));
+    check(foreign.length === 0, `${realm}: only its own encounters and enemies (${foreign.map((e) => e.id).join(', ')})`);
+    for (const stage of ['early', 'mid', 'late']) {
+      check(data.waves.encounters.filter((e) => e.realm === realm && e.stage === stage).length >= 2, `${realm}: two or more ${stage} encounters`);
+    }
+  }
+}
+
+// Enemy traits: shield, flying, pack, enrage, regen, revive, split, heal, freeze, summon.
+function enemyChecks() {
+  const game = new Game(data, seededRng(9));
+  game.reset({ realm: 'greek' });
+  game.startWave = () => {};
+  game.phase = 'wave';
+  const spawn = (id, dist = 100) => {
+    game.spawnEnemy(id, dist);
+    return game.enemies[game.enemies.length - 1];
+  };
+
+  const spartoi = spawn('spartoi');
+  const hp = spartoi.hp;
+  for (let i = 0; i < 3; i++) game.damage(spartoi, 1000, null);
+  check(spartoi.alive && spartoi.hp === hp && spartoi.shield === 0, 'the Spartoi shield takes the first 3 hits whole');
+  check(game.damage(spartoi, 1000, null), 'the 4th hit lands');
+
+  const harpy = spawn('fast');
+  game.applySlow(harpy, 0.5, 2);
+  check(game.enemySpeed(harpy) === harpy.def.speed, 'a Harpy cannot be slowed');
+
+  const wolves = [spawn('wolf'), spawn('wolf'), spawn('wolf')];
+  game.kill(wolves[0], null);
+  check(wolves[1].speedBonus === 0.25 && game.enemySpeed(wolves[2]) === wolves[2].def.speed * 1.25, 'a fallen wolf speeds up the pack');
+
+  const berserker = spawn('berserker');
+  berserker.hp = berserker.maxHp * 0.4;
+  check(game.enemySpeed(berserker) === berserker.def.speed * 1.8, 'a wounded Berserker runs faster');
+
+  const draugr = spawn('draugr');
+  draugr.hp = draugr.maxHp / 2;
+  draugr.lastHitAt = game.waveTime;
+  game.waveTime += 1;
+  game.enemyTraits(0.5);
+  check(draugr.hp === draugr.maxHp / 2, 'a Draugr hit lately does not heal');
+  game.waveTime += 1.5;
+  game.enemyTraits(1);
+  check(draugr.hp > draugr.maxHp / 2, 'a Draugr left alone heals');
+
+  const mummy = spawn('mummy');
+  game.damage(mummy, 1e6, null);
+  check(mummy.alive && mummy.revived && Math.abs(mummy.hp - mummy.maxHp / 2) < 1e-9, 'a Mummy rises once at half health');
+  game.damage(mummy, 1e6, null);
+  check(!mummy.alive, 'and stays down the second time');
+  const executed = spawn('mummy');
+  game.kill(executed, null, true);
+  check(!executed.alive, 'an executed Mummy does not rise');
+
+  const count = game.enemies.length;
+  const carrier = spawn('carrier', 300);
+  game.damage(carrier, 1e6, null);
+  const scarabs = game.enemies.slice(count + 1).filter((e) => e.def.id === 'scarab');
+  check(scarabs.length === 4 && scarabs.every((e) => e.dist <= 300 && e.dist >= 270), 'a Scarab Bearer breaks into 4 scarabs where it fell');
+
+  const priest = spawn('priest', 500);
+  const hurt = spawn('normal', 510);
+  hurt.hp = hurt.maxHp / 2;
+  game.enemyTraits(1);
+  check(hurt.hp > hurt.maxHp / 2 && hurt.hp < hurt.maxHp, 'a Priest of Apep heals enemies near it');
+  priest.alive = false;
+
+  game.board[0] = game.createUnit('thor');
+  const pad = game.padPos(0);
+  const jotunn = spawn('jotunn');
+  jotunn.dist = 0;
+  // Stand the giant on the road point nearest to the unit.
+  let best = 0;
+  for (let d = 0; d < game.path.length; d += 5) {
+    const p = game.path.pointAt(d);
+    const q = game.path.pointAt(best);
+    if (Math.hypot(p.x - pad.x, p.y - pad.y) < Math.hypot(q.x - pad.x, q.y - pad.y)) best = d;
+  }
+  jotunn.dist = best;
+  jotunn.nextCastAt = game.waveTime;
+  game.enemyTraits(0.01);
+  check(game.board[0].frozenUntil > game.waveTime, 'a Jötunn freezes the nearest unit');
+  game.board[0].cooldown = 0;
+  game.updateUnits(0.1);
+  check(game.board[0].cooldown === 0, 'a frozen unit does not attack');
+
+  const before = game.enemies.length;
+  const apep = spawn('apep', 600);
+  apep.nextCastAt = game.waveTime;
+  game.enemyTraits(0.01);
+  check(game.enemies.length === before + 3 && game.enemies.slice(-2).every((e) => e.def.id === 'scarab'), 'Apep sheds 2 scarabs');
+}
+
 ruleChecks();
+realmChecks();
+enemyChecks();
 encounterChecks();
 metaChecks();
 itemChecks();
@@ -550,5 +702,34 @@ for (let seed = 1; seed <= runs; seed++) flat.push(runBot(seed, flatData));
 const flatReached = flat.map((r) => r.wave).sort((a, b) => a - b);
 console.log(`no-synergy bot runs: ${runs}, waves cleared (sorted): ${flatReached.join(' ')}`);
 for (const r of results.slice(0, 5)) console.log(JSON.stringify(r));
+
+// The same bot starting in each realm (after each boss the realm changes at random).
+const mean = (list) => Math.round((10 * list.reduce((a, b) => a + b, 0)) / list.length) / 10;
+for (const realm of ['greek', 'norse', 'egyptian']) {
+  const waves = Array.from({ length: runs }, (_, i) => runBot(i + 1, data, realm).wave);
+  console.log(`starting ${realm}: mean wave ${mean(waves)} (sorted: ${[...waves].sort((a, b) => a - b).join(' ')})`);
+}
+
+// Generated maps (--maps [count]): the same bot and seeds on each map, against the hand-made map.
+const mapsArg = process.argv.indexOf('--maps');
+if (mapsArg !== -1) {
+  const count = Number(process.argv[mapsArg + 1]) || 20;
+  const median = (list) => Math.round((10 * list.reduce((a, b) => a + b, 0)) / list.length) / 10; // mean, one decimal
+  const seeds = Array.from({ length: runs }, (_, i) => i + 1);
+  const hand = median(results.map((r) => r.wave));
+  const rows = [];
+  for (let m = 1; m <= count; m++) {
+    const map = generateMap(seededRng(1000 + m), data.map);
+    check(map !== null, `map ${m}: the generator found a layout`);
+    if (!map) continue;
+    check(map.pads.length === data.map.pads.length, `map ${m}: ${map.pads.length} altars`);
+    const waves = seeds.map((seed) => runBot(seed, { ...data, map }).wave);
+    const { length, reach } = measureMap(map);
+    rows.push({ m, length, reach, median: median(waves) });
+  }
+  for (const r of rows) console.log(`map ${r.m}: road ${r.length}, reach ${r.reach}, mean wave ${r.median}`);
+  const means = rows.map((r) => r.median).sort((a, b) => a - b);
+  console.log(`hand-made map mean wave ${hand}; generated maps' means: ${means.join(' ')}`);
+}
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
 process.exit(failures ? 1 : 0);

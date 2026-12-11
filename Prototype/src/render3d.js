@@ -5,6 +5,7 @@ import { Assets, Animator, add, toon, basic, OUTLINE_WIDTH } from './models.js';
 import { Effects } from './fx.js';
 import { UNIT_LOOKS, HERO_MODELS, heroModel } from './heroes.js';
 import { Pet, PETS, PET_MODELS } from './pets.js';
+import { MapView } from './mapview.js';
 
 export { PETS }; // the Temple's companion choices
 
@@ -28,12 +29,23 @@ const ENEMY_LOOKS = {
   armored: { bodies: ['Skeleton_Warrior'], walk: 'Skeletons_Walking', scale: 0.72, pace: 1.1, tint: 0xb87333 },
   swarm: { bodies: ['Skeleton_Minion'], walk: 'Running_A', scale: 0.44, pace: 1.8, tint: 0x9bd16b, outline: 0 },
   boss: { bodies: ['Skeleton_Warrior'], walk: 'Skeletons_Walking', scale: 1.15, pace: 1.1, tint: 0xff5c8a },
+  // Stand-ins until each realm's enemies get their own models: tinted skeletons.
+  spartoi: { bodies: ['Skeleton_Warrior'], walk: 'Skeletons_Walking', scale: 0.64, pace: 1.1, tint: 0xd9c27a },
+  wolf: { bodies: ['Skeleton_Rogue'], walk: 'Running_A', scale: 0.5, pace: 2.2, tint: 0x8b9bb0 },
+  berserker: { bodies: ['Skeleton_Warrior'], walk: 'Skeletons_Walking', scale: 0.66, pace: 1.2, tint: 0xc9503c },
+  draugr: { bodies: ['Skeleton_Minion'], walk: 'Skeletons_Walking', scale: 0.64, pace: 1.0, tint: 0x6fa3a0 },
+  jotunn: { bodies: ['Skeleton_Warrior'], walk: 'Skeletons_Walking', scale: 1.2, pace: 1.0, tint: 0x9fe3ff },
+  mummy: { bodies: ['Skeleton_Minion'], walk: 'Skeletons_Walking', scale: 0.62, pace: 1.0, tint: 0xe8dcb8 },
+  priest: { bodies: ['Skeleton_Mage'], walk: 'Skeletons_Walking', scale: 0.62, pace: 1.1, tint: 0x7de39a },
+  carrier: { bodies: ['Skeleton_Warrior'], walk: 'Skeletons_Walking', scale: 0.7, pace: 1.0, tint: 0x3e6fb0 },
+  scarab: { bodies: ['Skeleton_Minion'], walk: 'Running_A', scale: 0.4, pace: 1.8, tint: 0x4f86d6, outline: 0 },
+  apep: { bodies: ['Skeleton_Mage'], walk: 'Skeletons_Walking', scale: 1.15, pace: 1.0, tint: 0x8a4fe0 },
 };
 const MODEL_NAMES = [
   ...HERO_MODELS,
   ...PET_MODELS,
   'Skeleton_Minion', 'Skeleton_Mage', 'Skeleton_Rogue', 'Skeleton_Warrior',
-  'Map',
+  'MapKit',
 ];
 const HERO_SCALE = 0.85;
 const ALTAR_TOP = 0.36;
@@ -202,8 +214,8 @@ export class Renderer3D {
 
   // ---- world ------------------------------------------------------------------
 
-  // The island itself is one model (Art/BlenderScripts/map_build.py), added by addMap once the models load.
-  // Built here: the sea, the rift's glowing core, and the altar and bench anchors with their drop rings.
+  // The island, road and kit pieces come from MapView (built from the run's layout, in the realm's look; the kit
+  // pieces once the models load). Built here: the sea, the rift's glowing core, and the altar and bench anchors.
   buildWorld() {
     const world = new THREE.Group();
     this.world = world;
@@ -214,24 +226,52 @@ export class Renderer3D {
     sea.position.y = -1.35;
     this.scene.add(sea);
 
+    this.mapView = new MapView({ toWorld: (x, y, h) => this.toWorld(x, y, h), center: this.center });
+    world.add(this.mapView.root);
     this.buildPath();
     this.buildPads();
     this.buildBench();
+    this.syncMap();
+  }
+
+  // A new run brings a new layout (rebuild the land, move the altars, rift and gate);
+  // a new realm only changes the look (land colours, altars, gate and decor).
+  syncMap() {
+    const game = this.game;
+    if (this.shownMap !== game.map) {
+      this.shownMap = game.map;
+      this.mapView.build(game.map);
+      game.map.pads.forEach(([x, y], index) => this.pads[index].group.position.copy(this.toWorld(x, y)));
+      this.placePathEnds();
+      this.shownRealm = null;
+    }
+    if (this.shownRealm !== game.realm) {
+      this.shownRealm = game.realm;
+      const { tops } = this.mapView.setRealm(game.realm);
+      this.pads.forEach((pad, index) => {
+        pad.top = tops[index] || null;
+        pad.openMaterial = pad.top ? pad.top.material : null;
+      });
+    }
   }
 
   buildPath() {
-    const path = this.game.path;
-    // The glowing core of the rift where enemies come from (its stone ring is in the map model).
-    const start = path.points[0];
+    // The glowing core of the rift where enemies come from (its stone ring is a map kit piece).
     const riftCore = new THREE.Mesh(
       new THREE.CircleGeometry(0.56, 28),
       new THREE.MeshBasicMaterial({ color: 0x8a4fe0, transparent: true, opacity: 0.75 }),
     );
-    riftCore.position.copy(this.toWorld(start.x, Math.max(start.y, -10), 0.75));
     this.world.add(riftCore);
     this.riftCore = riftCore;
-    // Where enemies leave, under the gate in the map model.
-    const end = path.points[path.points.length - 1];
+    this.placePathEnds();
+  }
+
+  placePathEnds() {
+    const points = this.game.path.points;
+    const start = points[0];
+    this.riftCore.position.copy(this.toWorld(start.x, Math.max(start.y, -10), 0.75));
+    // Where enemies leave, under the gate.
+    const end = points[points.length - 1];
     this.gatePos = this.toWorld(end.x, Math.min(end.y, this.game.map.height + 10), 0.6);
   }
 
@@ -250,7 +290,7 @@ export class Renderer3D {
       ring.position.y = ALTAR_TOP + 0.01;
       ring.visible = false;
       g.add(ring);
-      // top is the altar's top in the map model (set by addMap); it greys out while the board is full.
+      // top is the altar's top (a map kit piece, set by syncMap); it greys out while the board is full.
       return { group: g, top: null, ring, openMaterial: null, lockedMaterial };
     });
   }
@@ -285,14 +325,15 @@ export class Renderer3D {
 
   // The companion pet (an id from PETS, or null for none). It roams the playfield around the altars and decor.
   // Before the models load it only remembers the choice; loadAssets places the pet once they're in.
-  setPet(id) {
+  // force: place it again even if it is the same pet (a new layout).
+  setPet(id, force = false) {
     this.petId = id;
-    if (this.pet?.id === id) return;
+    if (this.pet?.id === id && !force) return;
     this.pet?.dispose();
     this.pet = null;
     if (!this.assets.ready || !PETS.some((pet) => pet.id === id)) return;
     const { width, height, padRadius } = this.game.map;
-    const obstacles = [...this.game.map.pads.map(([x, y]) => ({ x, y, r: padRadius + 16 })), ...(this.mapObstacles || [])];
+    const obstacles = [...this.game.map.pads.map(([x, y]) => ({ x, y, r: padRadius + 16 })), ...this.mapView.obstacles];
     this.pet = new Pet(id, this.world, {
       assets: this.assets,
       toWorld: (x, y, h) => this.toWorld(x, y, h),
@@ -302,29 +343,11 @@ export class Renderer3D {
     castShadows(this.pet.root);
   }
 
-  // The map model: the island and everything on it. Altar tops and the pets' obstacles come from it too.
+  // The map kit has loaded: place its pieces (altars, rift, gate, bench, decor) in the realm's look.
   addMap() {
-    const map = this.assets.instance('map', 'Map', { flat: true });
-    // Everything on the island casts a shadow; the flat ground and road only catch them.
-    map.traverse((obj) => {
-      if (!obj.isMesh || obj.userData.outline) return;
-      obj.receiveShadow = true;
-      obj.castShadow = !/^(Terrain|MapPath|MapCurb)/.test(obj.name);
-    });
-    this.world.add(map);
-    this.pads.forEach((pad, index) => {
-      const top = map.getObjectByName(`AltarTop${index}`);
-      if (!top) return;
-      pad.top = top;
-      pad.openMaterial = top.material;
-    });
-    // Empties named Obstacle<n> with a radius in map units (glTF extras).
-    this.mapObstacles = [];
-    map.traverse((obj) => {
-      if (!obj.isMesh && typeof obj.userData.r === 'number') {
-        this.mapObstacles.push({ x: obj.position.x / S + this.center.x, y: obj.position.z / S + this.center.y, r: obj.userData.r });
-      }
-    });
+    this.mapView.setKit(this.assets.models.get('MapKit'));
+    this.shownRealm = null;
+    this.syncMap();
   }
 
   // ---- overlays (selection, range, targeting) ---------------------------------
@@ -683,10 +706,9 @@ export class Renderer3D {
       view.stunned = stunned;
       view.slow.visible = slowed;
       if (view.animator) {
-        const pace = view.look.pace * Math.max(0.6, enemy.def.speed / 55);
-        if (!stunned && view.animator.current && view.animator.base) {
-          view.animator.loop(view.look.walk, 0.2, pace * (slowed ? 1 - enemy.slow : 1));
-        }
+        // Walk at the speed it moves now (slows, packs and enrage change it).
+        const pace = view.look.pace * Math.max(0.6, game.enemySpeed(enemy) / 55);
+        if (!stunned && view.animator.current && view.animator.base) view.animator.loop(view.look.walk, 0.2, pace);
         view.animator.update(stunned ? dt * 0.15 : dt);
       }
       view.hp.group.visible = enemy.hp < enemy.maxHp;
@@ -759,6 +781,10 @@ export class Renderer3D {
       this.powerEffect(source.id, this.toWorld(effect.x, effect.y, 0.1), effect.r * S, color);
       return;
     }
+    if (source.kind === 'enemy') {
+      this.enemyTraitEffect(source.type, this.toWorld(effect.x, effect.y, 0.1), effect.r * S, color);
+      return;
+    }
     const view = source.pad !== undefined ? this.viewAtPad(source.pad) : null;
     if (effect.type === 'line') {
       const to = this.toWorld(effect.x2, effect.y2, 0.55);
@@ -786,6 +812,33 @@ export class Renderer3D {
     }
     if (effect.type === 'ring' && source.kind === 'ability') {
       this.abilityRing(source, this.toWorld(effect.x, effect.y, 0.1), effect.r * S, color, view);
+    }
+  }
+
+  // What enemies do to the board and each other (game.enemyTraits, damage, kill).
+  enemyTraitEffect(type, pos, radius, color) {
+    const fx = this.fx;
+    const freeze = this.game.data.enemies.find((def) => def.freeze)?.freeze;
+    switch (type) {
+      case 'freeze':
+        fx.flash(pos.clone().setY(0.6), color, 0.7);
+        fx.swirl(pos, color, radius * 1.2, 12, freeze ? freeze.duration : 2);
+        break;
+      case 'heal':
+        fx.ring(pos, color, radius, 0.5);
+        break;
+      case 'revive':
+        fx.puffs(pos, color, 8, 1.2, 0.22, 0.6);
+        fx.ring(pos, color, radius, 0.4);
+        break;
+      case 'shieldBreak':
+        fx.stars(pos.clone().setY(0.6), color, 5, 2, 0.16, 0.35);
+        break;
+      case 'summon':
+        fx.puffs(pos, color, 6, 1, 0.2, 0.5);
+        break;
+      default:
+        break;
     }
   }
 
@@ -965,6 +1018,11 @@ export class Renderer3D {
       this.pet?.cheer();
     }
     this.lastPhase = game.phase;
+
+    const [layout, realm] = [this.shownMap, this.shownRealm];
+    this.syncMap();
+    // A new layout or realm moves the decor: the pet walks round the new obstacles.
+    if ((layout !== this.shownMap || realm !== this.shownRealm) && this.pet) this.setPet(this.petId, true);
 
     this.syncUnits(dt, speed, view);
     this.syncEnemies(simDt);

@@ -1,7 +1,29 @@
 [
-  { "id": "normal", "name": "Shade", "hp": 55, "speed": 55, "armor": 0, "lives": 1, "radius": 9, "color": "#d8d8d8" },
-  { "id": "fast", "name": "Harpy", "hp": 35, "speed": 100, "armor": 0, "lives": 1, "radius": 7, "color": "#f2a65a" },
-  { "id": "armored", "name": "Bronze Golem", "hp": 90, "speed": 42, "armor": 6, "lives": 1, "radius": 11, "color": "#b87333" },
-  { "id": "swarm", "name": "Locust", "hp": 16, "speed": 66, "armor": 0, "lives": 1, "radius": 5, "color": "#9bd16b" },
-  { "id": "boss", "name": "Titan", "hp": 900, "speed": 30, "armor": 4, "lives": 5, "radius": 18, "color": "#ff5c8a", "boss": true }
+  { "id": "normal", "realm": "greek", "name": "Shade", "hp": 55, "speed": 55, "armor": 0, "lives": 1, "radius": 9, "color": "#d8d8d8" },
+  { "id": "fast", "realm": "greek", "name": "Harpy", "hp": 35, "speed": 100, "armor": 0, "lives": 1, "radius": 7, "color": "#f2a65a",
+    "flying": true, "desc": "Flies: cannot be slowed or pushed back." },
+  { "id": "spartoi", "realm": "greek", "name": "Spartoi", "hp": 55, "speed": 50, "armor": 2, "lives": 1, "radius": 10, "color": "#d9c27a",
+    "shield": 3, "desc": "Its shield ignores the first 3 hits." },
+  { "id": "armored", "realm": "greek", "name": "Bronze Golem", "hp": 90, "speed": 42, "armor": 6, "lives": 1, "radius": 11, "color": "#b87333" },
+  { "id": "boss", "realm": "greek", "name": "Titan", "hp": 900, "speed": 30, "armor": 4, "lives": 5, "radius": 18, "color": "#ff5c8a", "boss": true },
+
+  { "id": "wolf", "realm": "norse", "name": "Wolf", "hp": 34, "speed": 88, "armor": 0, "lives": 1, "radius": 8, "color": "#8b9bb0",
+    "pack": { "speed": 0.25, "max": 0.75 }, "desc": "Each fallen wolf makes the rest of the pack 25% faster." },
+  { "id": "berserker", "realm": "norse", "name": "Berserker", "hp": 72, "speed": 46, "armor": 0, "lives": 1, "radius": 10, "color": "#c9503c",
+    "enrage": { "below": 0.5, "speed": 1.8 }, "desc": "Below half health it runs 80% faster." },
+  { "id": "draugr", "realm": "norse", "name": "Draugr", "hp": 58, "speed": 46, "armor": 3, "lives": 1, "radius": 10, "color": "#6fa3a0",
+    "regen": { "delay": 2, "perSecond": 0.06 }, "desc": "Left unhit for 2s, it heals 6% of its health a second." },
+  { "id": "jotunn", "realm": "norse", "name": "Jötunn", "hp": 850, "speed": 28, "armor": 5, "lives": 5, "radius": 18, "color": "#9fe3ff", "boss": true,
+    "freeze": { "every": 6, "duration": 2, "range": 170 }, "desc": "Every 6s it freezes the nearest unit for 2s." },
+
+  { "id": "swarm", "realm": "egyptian", "name": "Locust", "hp": 16, "speed": 66, "armor": 0, "lives": 1, "radius": 5, "color": "#9bd16b" },
+  { "id": "mummy", "realm": "egyptian", "name": "Mummy", "hp": 45, "speed": 44, "armor": 0, "lives": 1, "radius": 10, "color": "#e8dcb8",
+    "revive": 0.5, "desc": "Rises once more at half health, unless executed." },
+  { "id": "priest", "realm": "egyptian", "name": "Priest of Apep", "hp": 45, "speed": 50, "armor": 0, "lives": 1, "radius": 9, "color": "#7de39a",
+    "heal": { "radius": 90, "perSecond": 0.04 }, "desc": "Heals enemies around it by 4% of their health a second." },
+  { "id": "carrier", "realm": "egyptian", "name": "Scarab Bearer", "hp": 58, "speed": 40, "armor": 2, "lives": 1, "radius": 11, "color": "#3e6fb0",
+    "split": { "enemy": "scarab", "count": 4 }, "desc": "Breaks into 4 scarabs when it falls." },
+  { "id": "scarab", "realm": "egyptian", "name": "Scarab", "hp": 12, "speed": 72, "armor": 0, "lives": 1, "radius": 5, "color": "#4f86d6", "minion": true },
+  { "id": "apep", "realm": "egyptian", "name": "Apep", "hp": 820, "speed": 30, "armor": 3, "lives": 5, "radius": 18, "color": "#8a4fe0", "boss": true,
+    "summon": { "enemy": "scarab", "count": 2, "every": 5 }, "desc": "Every 5s it sheds 2 scarabs." }
 ]

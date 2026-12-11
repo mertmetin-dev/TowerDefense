@@ -25,8 +25,16 @@ function browserStorage() {
 }
 
 const data = await loadData();
+const params = new URLSearchParams(location.search);
 const meta = new Meta(data, browserStorage());
 const game = new Game(data);
+game.proceduralMaps = true; // every run gets its own layout (both views draw any layout)
+// ?realm=norse starts every run in that realm, to look at its map (after a boss the realm still changes).
+const testRealm = params.get('realm');
+if (testRealm) {
+  const randomRealm = game.randomRealm.bind(game);
+  game.randomRealm = (except) => (except ? randomRealm(except) : testRealm);
+}
 const sound = new Sound(game);
 const canvas = document.getElementById('board');
 
@@ -48,7 +56,7 @@ function panelInsets() {
 
 // 3D by default; ?2d (or a browser without WebGL) gets the flat debug view.
 async function createView() {
-  if (!new URLSearchParams(location.search).has('2d')) {
+  if (!params.has('2d')) {
     try {
       const { Renderer3D, PETS } = await import('./render3d.js');
       // Phones held sideways see the map from the west, so its long side runs across the screen.

@@ -24,6 +24,6 @@ three.js r170 (MIT), vendored in `vendor/three/` with its licence.
   `../../../Art/Characters.blend`), skinned to KayKit's Rig_Medium (CC0, above) so they share the KayKit animation clips.
 - The pets (`PetGryphon`, `PetRatatoskr`, `PetKitten` `.gltf.json`): modelled for this game in Blender 5.3 (sources in
   `../../../Art/Pets/`, built by `../../../Art/BlenderScripts/pets_build.py`, also in `../../../Art/Characters.blend`).
-- The map (`Map.gltf.json`: island, road, altars, rift, gate, bench and decor): modelled for this game in Blender 5.3
-  (source `../../../Art/Map/Map.glb`, built by `../../../Art/BlenderScripts/map_build.py` from `data/map.json`, also in
-  `../../../Art/Characters.blend`).
+- The map kit (`MapKit.gltf.json`: altars, rift, gates, bench and decor; the island and road are made in `src/mapview.js`):
+  modelled for this game in Blender 5.3 (source `../../../Art/Map/MapKit.glb`, built by `../../../Art/BlenderScripts/make_map.py`
+  and `map_build.py`).
